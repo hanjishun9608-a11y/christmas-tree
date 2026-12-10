@@ -1,10 +1,10 @@
 // ============================================================
 // app.js — MediaPipe 手势识别 + 全部 UI 交互
 // ============================================================
-import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=13";
+import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=14";
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
-import { choosePose, settlePose } from "./gesture-stable.js";
+import { choosePose, settlePose, selectPhotoTarget } from "./gesture-stable.js?v=14";
 import { startMusic, setMusicEnabled, musicEnabled, playEffect } from "./christmas-audio.js?v=5";
 import { recognize, updateTrainer, initTrainer, showTrainer, resetRecognition, setPreviewMode, togglePreviewMode, config as learnConfig } from "./gesture-learn.js";
 
@@ -428,11 +428,11 @@ function classifyHand(lm, handIdx) {
   //   这样即使手掌侧转/其余三指自然半弯，也能稳定识别，不再被误判为「旋掌」。
   //   带迟滞防抖：进入严格、保持宽松。
   const wasPoint = pointStates[handIdx];
-  const pointOk = indexBend > 133 && idx > 0.56 && othersAvg < 0.43 && (indexReach > 1.10 || idx > othersMax + 0.15);
-  const pointKeep = indexBend > 120 && idx > 0.46 && othersAvg < 0.53 && (indexReach > 1.03 || idx > othersMax + 0.06);
+  const pointOk = indexBend > 124 && idx > 0.49 && othersAvg < 0.47 && (indexReach > 1.06 || idx > othersAvg + 0.23);
+  const pointKeep = indexBend > 112 && idx > 0.40 && othersAvg < 0.54 && (indexReach > 1.00 || idx > othersAvg + 0.16);
   let point = wasPoint ? pointKeep : pointOk;
   if (pointOk) pointSince[handIdx] = tHand;
-  else if (wasPoint && tHand - pointSince[handIdx] > HYST_HOLD_MS) point = false;
+  // A valid held pointing pose remains active even after the initial strict frame.
   pointStates[handIdx] = point;
 
   // 互斥：OK(心愿文案) 优先，抑制指向/捏合，避免一个手势同时触发多种效果。
@@ -504,7 +504,7 @@ function updateGesture(results) {
   leadHandIdx = 0;
   const pointer = hs[0];
   const tNow = now();
-  smoothOpenness += (pointer.openness - smoothOpenness) * 0.32;
+  smoothOpenness += (pointer.openness - smoothOpenness) * 0.48;
   gesture.openness = smoothOpenness;
   const pa = Math.atan2(list[0][9].y-list[0][0].y, list[0][9].x-list[0][0].x);
   const rotateEligible = hs.length === 1 && pointer.openness > 0.62 && !pointer.ok && !pointer.pinch && !pointer.point;
@@ -514,10 +514,10 @@ function updateGesture(results) {
     const velocity = d / Math.max((tNow-lastPalmAngleTime)/1000, 0.025);
     if (Math.abs(d) > 0.022 && Math.abs(velocity) > 0.55 && Math.abs(d) < 0.8) rawSpin = clamp(-velocity*1.35,-2.5,2.5);
   }
-  smoothSpin = rotateEligible ? smoothSpin*0.68 + rawSpin*0.32 : 0;
+  smoothSpin = rotateEligible ? smoothSpin*0.45 + rawSpin*0.55 : 0;
   lastPalmAngle = rotateEligible ? pa : null;
   lastPalmAngleTime = tNow;
-  const prediction = recognize(list[0]);
+  const prediction = (!learnConfig.previewMode || learnConfig.takeover) ? recognize(list[0]) : null;
   const candidate = choosePose(hs,smoothSpin,learnConfig.takeover && hs.length === 1 ? prediction : null);
   const mode = settlePose(poseState,candidate,tNow);
   gesture.mode = mode;
@@ -541,7 +541,7 @@ function updateGesture(results) {
   if (mode === "scale" && candidate === "scale") {
     const span = dist2(hs[0].palm,hs[1].palm);
     const target = lerp(0.72,1.62,smoothstep(0.12,0.68,span));
-    smoothScale += (target-smoothScale)*0.20;
+    smoothScale += (target-smoothScale)*0.34;
   }
   gesture.scale = smoothScale;
   gesture.palmPath.push({x:gesture.palmX,y:gesture.palmY,t:tNow});
@@ -930,7 +930,7 @@ function closeViewer(silent = false) {
 }
 
 // Photo selection: visible aim marker and dwell progress, with sticky target and release latch.
-let photoAim=null, aimSince=0, aimLastSeen=0, photoLatched=false, lastSoundMode="idle";
+let photoAim=null, aimSince=0, aimLastSeen=0, photoLatched=false, lastSoundMode="idle", pointLostAt=0;
 const photoCursor=$("photo-aim-cursor");
 function nearestPhoto(x,y,radius){
  return getScreenPhotos().filter(p=>p.visible&&p.nx>=0&&p.nx<=1&&p.ny>=0&&p.ny<=1)
@@ -943,29 +943,38 @@ function clearPhotoAim(){
  photoCursor.style.setProperty("--aim-progress","0deg");
 }
 function watchPhotoGesture(t){
+ const clean=root.classList.contains("is-cinema");
  if(!gesture.handPresent||!gesture.point){
-  clearPhotoAim();photoLatched=false;
+  if(!pointLostAt)pointLostAt=t;
+  if(!gesture.handPresent||gesture.mode==="fist"||t-pointLostAt>180){
+   clearPhotoAim();photoLatched=false;
+  }
   if(viewerState.open&&gesture.mode==="fist")closeViewer();
   return;
  }
+ pointLostAt=0;
  if(photoLatched||viewerState.open||gesture.wishActive||root.classList.contains("panel-open")){
   photoCursor.classList.remove("is-visible");return;
  }
  const x=gesture.pointX*innerWidth,y=gesture.pointY*innerHeight;
- photoCursor.style.left=x+"px";photoCursor.style.top=y+"px";
- photoCursor.classList.add("is-visible");
- const radius=Math.max(60,Math.min(innerWidth,innerHeight)*.15);
- const sticky=photoAim===null?null:getScreenPhotos().find(p=>p.id===photoAim&&p.visible&&Math.hypot(p.x-x,p.y-y)<radius*1.35);
- const hit=sticky||nearestPhoto(x,y,radius);
+ if(!clean){
+  photoCursor.style.left=x+"px";photoCursor.style.top=y+"px";
+  photoCursor.classList.add("is-visible");
+ }
+ const radius=Math.max(65,Math.min(innerWidth,innerHeight)*(clean?.24:.17));
+ const lm=currentLandmarks[leadHandIdx]||currentLandmarks[0];
+ const dx=lm?(lm[6].x-lm[8].x)*innerWidth:0;
+ const dy=lm?(lm[8].y-lm[6].y)*innerHeight:0;
+ const hit=selectPhotoTarget(getScreenPhotos(),x,y,dx,dy,radius,clean,photoAim);
  if(!hit){
-  if(photoAim!==null&&t-aimLastSeen>150){clearPhotoAim();photoCursor.classList.add("is-visible");}
+  if(photoAim!==null&&t-aimLastSeen>180)clearPhotoAim();
   return;
  }
  if(photoAim!==hit.id){clearPhotoAim();photoAim=hit.id;aimSince=t;highlightPhoto(hit.id,true);}
  aimLastSeen=t;
- photoCursor.classList.add("is-visible","is-target");
- const progress=clamp((t-aimSince)/550);
- photoCursor.style.setProperty("--aim-progress",progress*360+"deg");
+ if(!clean)photoCursor.classList.add("is-visible","is-target");
+ const progress=clamp((t-aimSince)/(clean?380:300));
+ if(!clean)photoCursor.style.setProperty("--aim-progress",progress*360+"deg");
  if(progress>=1){photoLatched=true;photoCursor.classList.remove("is-visible");openViewer(photos.find(p=>p.id===hit.id));}
 }
 const photoCanvas=$("scene-canvas");let tapStart=null;
@@ -1273,13 +1282,15 @@ function startLoop() {
     // —— 机器学习识别：对主导手提取特征 → 预测 → 可选接管 ——
     // Recognition and optional ML now pass through the same stable pose arbiter.
 
-    drawOverlay(landmarks);
-    drawTrail();
-    updateHUD();
+    if (!root.classList.contains("is-cinema")) {
+      drawOverlay(landmarks);
+      drawTrail();
+      updateHUD();
+    }
     watchGestureSound();
     watchPhotoGesture(t);
     watchOkPulse();
-    updateTrainer(t);
+    if (!root.classList.contains("is-cinema")) updateTrainer(t);
   }
   requestAnimationFrame(frame);
 }
