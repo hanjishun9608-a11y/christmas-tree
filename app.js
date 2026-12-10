@@ -4,7 +4,7 @@
 import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=17";
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
-import { choosePose, settlePose, selectPhotoTarget, isOpenPalm, palmMotion, interruptsWish } from "./gesture-stable.js?v=17";
+import { choosePose, settlePose, isOpenPalm, palmMotion, wishInterruption, nextPhotoRecord } from "./gesture-stable.js?v=18";
 import { startMusic, setMusicEnabled, musicEnabled, playEffect } from "./christmas-audio.js?v=5";
 import { recognize, updateTrainer, initTrainer, showTrainer, resetRecognition, setPreviewMode, togglePreviewMode, config as learnConfig } from "./gesture-learn.js";
 
@@ -99,6 +99,8 @@ let viewerAutoCloseTimer = null;
 // OK 文案展示状态
 let wishAnimating = false;
 let wishTimer=0,wishExitTimer=0;
+const wishInterruptState={since:null};
+let wishRearmSince=null;
 let lastWishIndex = -1;
 
 // 手势平滑 / 手掌旋转追踪
@@ -488,6 +490,8 @@ function updateGesture(results) {
     spinHoldUntil = 0; heldSpin = 0; palmHistory.length=0;
     gesture.ok = false;
     okPrev = false;
+    wishInterruptState.since=null;
+    wishRearmSince=null;
     lastPalmAngle = null;
     pointStates[0] = pointStates[1] = false;
     pinchStates[0] = pinchStates[1] = false;
@@ -526,19 +530,30 @@ function updateGesture(results) {
   const spinCommand=rotating?heldSpin:0;
   const prediction=(!learnConfig.previewMode||learnConfig.takeover)?recognize(list[0]):null;
   const candidate=choosePose(hs,spinCommand,learnConfig.takeover&&hs.length===1?prediction:null);
-  const mode = settlePose(poseState,candidate,tNow);
+  let mode = settlePose(poseState,candidate,tNow);
+  if(gesture.wishActive&&wishInterruption(wishInterruptState,candidate,tNow)) {
+    dismissWishQuote();
+    // The new recognized command takes effect on this same frame.
+    Object.assign(poseState,{mode:candidate,pending:candidate,since:tNow});
+    mode=candidate;
+    okCooldownUntil=tNow+900;
+    okPrev=true;
+  }
   gesture.mode = mode;
   gesture.ok = mode === "ok";
   gesture.point = mode === "point";
   gesture.pinch = mode === "pinch";
   gesture.spinActive = mode === "spin" && candidate === "spin";
   gesture.spin = gesture.spinActive ? spinCommand : 0;
-  if(gesture.wishActive&&interruptsWish(mode,candidate)) dismissWishQuote();
-  if (gesture.ok && !okPrev && tNow > okCooldownUntil) {
+  if(candidate!=="ok") {
+    if(wishRearmSince===null)wishRearmSince=tNow;
+    if(tNow-wishRearmSince>=250)okPrev=false;
+  }else{wishRearmSince=null;}
+  if (gesture.ok && candidate==="ok" && !okPrev && !gesture.wishActive && tNow > okCooldownUntil) {
     gesture.okPulse++;
-    okCooldownUntil = tNow + 2600;
+    okPrev=true;
+    okCooldownUntil=tNow+1200;
   }
-  okPrev = gesture.ok;
   const mx = p => 1-p.x;
   gesture.indexX = gesture.pointX = mx(pointer.index);
   gesture.indexY = gesture.pointY = pointer.index.y;
@@ -753,7 +768,7 @@ function updateHUD() {
     scale: ["双手 · 缩放", "双手张开并拉近或拉远，仅调整大小", 0.8],
     pinch: ["捏合 · 悬浮", "星光悬停散开，看着这棵树", 0.9],
     spin: ["旋掌 · 转动", "顺 / 逆时针转动手掌，让树旋转", 0.7],
-    point: ["指尖 · 放大照片", photos.length ? "对准树上的照片，保持食指伸直" : "先在右上角「回忆」上传照片", 1],
+    point: ["食指 · 回忆", photos.length ? "伸出食指自动放大，收回再伸出切换下一张" : "先在右上角「回忆」上传照片", 1],
     ok: ["OK · 心愿", "星光四散，一句只给你的话", 1],
   }[gesture.mode] || ["等待手势", "", 0.2];
 
@@ -806,10 +821,12 @@ const WISHES = [
 function dismissWishQuote() {
   clearTimeout(wishTimer);clearTimeout(wishExitTimer);
   wishTimer=wishExitTimer=0;
+  wishInterruptState.since=null;
   const q=els.wishQuote;
-  [q,els.wishQuoteText,els.wishQuoteEn,q.querySelector(".wish-quote__ornament")].forEach(el=>el?.getAnimations().forEach(a=>a.cancel()));
-  q.classList.remove("is-visible");
+  // Clear state before touching optional browser animation APIs.
   wishAnimating=false;gesture.wishActive=false;
+  q.classList.remove("is-visible");
+  [q,els.wishQuoteText,els.wishQuoteEn,q.querySelector(".wish-quote__ornament")].forEach(el=>el?.getAnimations?.().forEach(a=>a.cancel()));
 }
 function showWishQuote() {
   if (wishAnimating) return;
@@ -820,6 +837,7 @@ function showWishQuote() {
   els.wishQuoteText.textContent = zh;
   els.wishQuoteEn.textContent = en;
   wishAnimating = true;
+  wishInterruptState.since=null;
   gesture.wishActive = true;         // 粒子隐去，让文案成为主角
 
   const q = els.wishQuote;
@@ -850,8 +868,8 @@ function showWishQuote() {
       { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
       { opacity: 0, transform: "translateY(-18px)", filter: "blur(10px)" },
     ], { duration: 900, easing: "ease-in", fill: "forwards" });
-    wishExitTimer=setTimeout(dismissWishQuote,900);
-  }, 9000);
+    wishExitTimer=setTimeout(dismissWishQuote,450);
+  }, 3800);
 }
 
 let lastOkPulse = 0;
@@ -941,53 +959,31 @@ function closeViewer(silent = false) {
   root.classList.remove("viewer-open");
 }
 
-// Photo selection: visible aim marker and dwell progress, with sticky target and release latch.
-let photoAim=null, aimSince=0, aimLastSeen=0, photoLatched=false, lastSoundMode="idle", pointLostAt=0;
+// Aim-free photo browsing: every newly held index-finger pose advances the album.
+let photoLatched=false, lastSoundMode="idle", pointLostAt=null, pointStartedAt=null, lastPhotoId=null;
 const photoCursor=$("photo-aim-cursor");
 function nearestPhoto(x,y,radius){
  return getScreenPhotos().filter(p=>p.visible&&p.nx>=0&&p.nx<=1&&p.ny>=0&&p.ny<=1)
  .map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)})).filter(p=>p.d<=radius).sort((a,b)=>a.d-b.d)[0];
 }
-function clearPhotoAim(){
- if(photoAim!==null && (!viewerState.open||viewerState.id!==photoAim))highlightPhoto(photoAim,false);
- photoAim=null;aimSince=0;aimLastSeen=0;
- photoCursor.classList.remove("is-visible","is-target");
- photoCursor.style.setProperty("--aim-progress","0deg");
-}
 function watchPhotoGesture(t){
- const clean=root.classList.contains("is-cinema");
+ photoCursor?.classList.remove("is-visible","is-target");
  if(!gesture.handPresent||!gesture.point){
-  if(!pointLostAt)pointLostAt=t;
-  if(!gesture.handPresent||gesture.mode==="fist"||t-pointLostAt>180){
-   clearPhotoAim();photoLatched=false;
-  }
+  pointStartedAt=null;
+  if(pointLostAt===null)pointLostAt=t;
+  if(t-pointLostAt>=150||gesture.mode==="fist")photoLatched=false;
   if(viewerState.open&&gesture.mode==="fist")closeViewer();
   return;
  }
- pointLostAt=0;
- if(photoLatched||viewerState.open||gesture.wishActive||root.classList.contains("panel-open")){
-  photoCursor.classList.remove("is-visible");return;
- }
- const x=gesture.pointX*innerWidth,y=gesture.pointY*innerHeight;
- if(!clean){
-  photoCursor.style.left=x+"px";photoCursor.style.top=y+"px";
-  photoCursor.classList.add("is-visible");
- }
- const radius=Math.max(65,Math.min(innerWidth,innerHeight)*(clean?.24:.17));
- const lm=currentLandmarks[leadHandIdx]||currentLandmarks[0];
- const dx=lm?(lm[6].x-lm[8].x)*innerWidth:0;
- const dy=lm?(lm[8].y-lm[6].y)*innerHeight:0;
- const hit=selectPhotoTarget(getScreenPhotos(),x,y,dx,dy,radius,clean,photoAim);
- if(!hit){
-  if(photoAim!==null&&t-aimLastSeen>180)clearPhotoAim();
-  return;
- }
- if(photoAim!==hit.id){clearPhotoAim();photoAim=hit.id;aimSince=t;highlightPhoto(hit.id,true);}
- aimLastSeen=t;
- if(!clean)photoCursor.classList.add("is-visible","is-target");
- const progress=clamp((t-aimSince)/(clean?380:300));
- if(!clean)photoCursor.style.setProperty("--aim-progress",progress*360+"deg");
- if(progress>=1){photoLatched=true;photoCursor.classList.remove("is-visible");openViewer(photos.find(p=>p.id===hit.id));}
+ pointLostAt=null;
+ if(photoLatched||gesture.wishActive||root.classList.contains("panel-open"))return;
+ if(pointStartedAt===null)pointStartedAt=t;
+ if(t-pointStartedAt<120)return;
+ const rec=nextPhotoRecord(photos,lastPhotoId);
+ photoLatched=true;
+ if(!rec)return;
+ lastPhotoId=rec.id;
+ openViewer(rec);
 }
 const photoCanvas=$("scene-canvas");let tapStart=null;
 photoCanvas.addEventListener("pointerdown",e=>{tapStart={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};});
@@ -1294,14 +1290,14 @@ function startLoop() {
     // —— 机器学习识别：对主导手提取特征 → 预测 → 可选接管 ——
     // Recognition and optional ML now pass through the same stable pose arbiter.
 
+    watchOkPulse();
+    watchPhotoGesture(t);
     if (!root.classList.contains("is-cinema")) {
       drawOverlay(landmarks);
       drawTrail();
       updateHUD();
     }
     watchGestureSound();
-    watchPhotoGesture(t);
-    watchOkPulse();
     if (!root.classList.contains("is-cinema")) updateTrainer(t);
   }
   requestAnimationFrame(frame);
