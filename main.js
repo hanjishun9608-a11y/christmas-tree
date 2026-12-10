@@ -552,6 +552,43 @@ function updatePhotos(time, fade = 1) {
 
 let mappedSpread = 0;
 let mappedScale = 1;
+const greetingAnchor = new THREE.Vector3();
+const greetingBase = new THREE.Vector3();
+const greetingEl = document.querySelector(".christmas-greeting");
+let lastGreetingTop = -999;
+let greetingHeight = 65;
+if (greetingEl && typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(entries => { greetingHeight = entries[0].target.offsetHeight || 65; }).observe(greetingEl);
+}
+function positionGreeting() {
+  if (!greetingEl) return;
+  treeRoot.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+  // Project the front rim of the lowest light ring, not an arbitrary viewport offset.
+  let bottomY = -Infinity;
+  for (let i=0;i<16;i++) {
+    const a=i*Math.PI/8;
+    greetingAnchor.set(Math.cos(a)*5.4,TREE_BOTTOM-.15,Math.sin(a)*5.4);
+    treeRoot.localToWorld(greetingAnchor);
+    greetingAnchor.project(camera);
+    if (Number.isFinite(greetingAnchor.y)) bottomY=Math.max(bottomY,(1-greetingAnchor.y)*innerHeight/2);
+  }
+  greetingBase.set(0,TREE_BOTTOM,0);
+  treeRoot.localToWorld(greetingBase);
+  greetingBase.project(camera);
+  const centerY=(1-greetingBase.y)*innerHeight/2;
+  if (!Number.isFinite(bottomY)) return;
+  // Limit rim projection when orbiting nearly edge-on. Keep a small, intentional gap.
+  const baseY=Math.min(bottomY,centerY+innerHeight*.09);
+  const clean=document.getElementById("experience").classList.contains("is-cinema");
+  const footer=clean?18:innerWidth<=720?67:88;
+  const gap=innerWidth<=720?5:10;
+  const top=Math.max(innerHeight*.48,Math.min(baseY+gap,innerHeight-footer-greetingHeight));
+  if(Math.abs(top-lastGreetingTop)>1) {
+    greetingEl.style.setProperty("--tree-greeting-top",Math.round(top)+"px");
+    lastGreetingTop=top;
+  }
+}
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -601,6 +638,7 @@ function animate() {
 
   updatePhotos(time, fadeCur);
   controls.update();
+  positionGreeting();
   renderer.render(scene, camera);
 }
 
@@ -624,16 +662,17 @@ export function bootScene() {
   scene.fog = new THREE.FogExp2(0x030a10, 0.006);
 
   camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
-  camera.position.set(0, 0.25, window.innerWidth / window.innerHeight < 0.75 ? 29 : 23);
+  const aspect = window.innerWidth / window.innerHeight;
+  camera.position.set(0, 0.4, aspect < 0.75 ? Math.max(23.5, 12.5 / aspect) : 19.5);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.enablePan = false;
   controls.minDistance = 8;
-  controls.maxDistance = 34;
+  controls.maxDistance = Math.max(34, camera.position.z + 3);
   controls.maxPolarAngle = Math.PI * 0.88;
-  controls.target.set(0, -0.75, 0);
+  controls.target.set(0, -0.9, 0);
 
   clock = new THREE.Clock();
 
