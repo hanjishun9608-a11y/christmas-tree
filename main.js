@@ -595,10 +595,13 @@ function animate() {
   const time = clock.elapsedTime;
 
   // 手势 → 形态
-  if (!gesture.handPresent) { mappedSpread = 0; mappedScale = 1; }
-  else if (gesture.mode === "fist") mappedSpread = 0;
-  else if (gesture.mode === "open" || gesture.mode === "pinch") mappedSpread = 1;
-  else if (gesture.mode === "scale") mappedScale = clamp(gesture.scale, 0.55, 1.75);
+  // Keep the last commanded composition even after the hand leaves the camera.
+  if (gesture.handPresent) {
+    if (gesture.mode === "fist") { mappedSpread = 0; mappedScale = 1; }
+    else if (gesture.mode === "open" || gesture.mode === "pinch") mappedSpread = 1;
+    else if (gesture.mode === "spin") mappedSpread = 0;
+    else if (gesture.mode === "scale") mappedScale = clamp(gesture.scale, 0.55, 1.75);
+  }
   const target = gesture.mode === "ok" || gesture.wishActive ? 1 : mappedSpread;
   spreadCur += (target - spreadCur) * (1 - Math.exp(-dt * 8.5));
 
@@ -613,8 +616,10 @@ function animate() {
 
   // 旋转：基础缓慢旋转 + 手掌顺逆时针控制；OK 四散时轻微加速，营造绽放感
   const spinTarget = gesture.mode === "spin" && gesture.spinActive ? gesture.spin : 0;
-  spinCur += (spinTarget - spinCur) * (1 - Math.exp(-dt * 16));
-  treeRoot.rotation.y += dt * (gesture.handPresent ? spinCur : 0.06 + spinCur);
+  const stopSpin = gesture.handPresent && ["fist","point","ok","scale"].includes(gesture.mode);
+  const spinEase = stopSpin ? 18 : Math.abs(spinTarget) > 0.08 ? 15 : 2.8;
+  spinCur += (spinTarget - spinCur) * (1 - Math.exp(-dt * spinEase));
+  treeRoot.rotation.y += dt * (spinCur + (gesture.handPresent ? 0 : 0.06));
   treeRoot.position.y = Math.sin(time * 0.7) * 0.1;
   if (festiveProps) festiveProps.visible = !gesture.wishActive;
 
