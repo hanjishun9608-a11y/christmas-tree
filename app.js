@@ -4,7 +4,8 @@
 import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js";
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
-import { recognize, applyTakeover, updateTrainer, initTrainer, showTrainer, resetRecognition, setPreviewMode, togglePreviewMode, config as learnConfig } from "./gesture-learn.js";
+import { choosePose, settlePose } from "./gesture-stable.js";
+import { recognize, updateTrainer, initTrainer, showTrainer, resetRecognition, setPreviewMode, togglePreviewMode, config as learnConfig } from "./gesture-learn.js";
 
 console.log("✅ app.js loaded");
 
@@ -104,6 +105,7 @@ let smoothScale = 1;
 let lastPalmAngle = null;
 let lastPalmAngleTime = 0;
 let smoothSpin = 0;
+const poseState = { mode: "idle", pending: "idle", since: 0 };
 let okPrev = false;          // 上一帧 OK 状态，用于边沿触发
 let okCooldownUntil = 0;     // OK 触发冷却
 let currentLandmarks = [];  // 当前帧手部关键点，供全屏追踪可视化使用
@@ -135,6 +137,8 @@ function resetGestureState() {
   lastPalmAngleTime = 0;
   smoothSpin = 0;
   smoothOpenness = 0;
+  Object.assign(poseState, { mode: "idle", pending: "idle", since: now() });
+  smoothScale = 1;
   resetRecognition();           // 清 ML 侧预测/保持/边沿
   showToast("识别状态已重置 · 请重新摆手势", 1500);
 }
@@ -409,12 +413,12 @@ function classifyHand(lm, handIdx) {
   // 标准 OK 手势：拇指(4)+食指(8)捏成圈，中指(12)/无名指(16)/小指(20)三指伸直向上。
   //   判据：圈(拇指食指近) + 中无小三指伸直 + 食指相对弯曲（凑向拇指成圈）。
   //   带迟滞防止抖动。
-  const ringClosed = pinchRatio < 0.55;                 // 拇指食指成圈
-  const threeFingersUp = exts[1] > 0.52 && exts[2] > 0.52 && exts[3] > 0.52;
-  const okCircle = ringClosed && threeFingersUp;
+  const ringClosed = pinchRatio < 0.32;                 // 拇指食指成圈
+  const threeFingersUp = exts[1] > 0.64 && exts[2] > 0.64 && exts[3] > 0.60;
+  const okCircle = ringClosed && threeFingersUp && idx < 0.72 && indexBend < 150;
   const wasOk = okStates[handIdx];
   const okStrict = okCircle;
-  const okLoose = pinchRatio < 0.68 && exts[1] > 0.44 && exts[2] > 0.44 && exts[3] > 0.44;
+  const okLoose = pinchRatio < 0.42 && exts[1] > 0.55 && exts[2] > 0.55 && exts[3] > 0.50 && idx < 0.82 && indexBend < 160;
   let ok = wasOk ? okLoose : okStrict;
   if (okStrict) okSince[handIdx] = tHand;
   else if (wasOk && tHand - okSince[handIdx] > HYST_HOLD_MS) ok = false;
@@ -486,6 +490,8 @@ function updateGesture(results) {
     okSince[0] = okSince[1] = 0;
     gesture.pathActive = false;
     gesture.mode = "idle";
+    Object.assign(poseState, { mode: "idle", pending: "idle", since: now() });
+    recognize(null);
     renderDebug("未检测到手\n把手伸到摄像头前试试");
     return list;
   }
@@ -493,107 +499,54 @@ function updateGesture(results) {
   const hs = list.map((lm, i) => classifyHand(lm, i));
   for (let i = hs.length; i < 2; i++) { pinchStates[i] = false; pointStates[i] = false; okStates[i] = false; }
 
-  // 平滑张合度与缩放，消除识别抖动
-  const rawOpenness = hs.reduce((s, h) => s + h.openness, 0) / hs.length;
-  smoothOpenness += (rawOpenness - smoothOpenness) * 0.32;
-  gesture.openness = smoothOpenness;
-  const okNow = hs.some(h => h.ok);
-  gesture.pinch = hs.some(h => h.pinch) && !okNow;
-  gesture.point = hs.some(h => h.point) && !okNow;
-  gesture.ok = okNow;
-
-  // OK 手势：从无到有时发一次脉冲（带冷却，避免持续触发）
-  // 接管模式下交给 ML 层的边沿触发，这里跳过，避免同一手势触发两次文案
-  const tOk = now();
-  const mlDriving = learnConfig.takeover && !learnConfig.previewMode;
-  if (okNow && !okPrev && tOk > okCooldownUntil && !mlDriving) {
-    gesture.okPulse++;
-    okCooldownUntil = tOk + 2600;
-  }
-  okPrev = okNow;
-
-  // 主导手：优先正在指向的，其次捏合的
-  let pointerIdx = hs.findIndex(h => h.point);
-  if (pointerIdx < 0) pointerIdx = hs.findIndex(h => h.pinch);
-  if (pointerIdx < 0) pointerIdx = 0;
-  leadHandIdx = pointerIdx;
-  const pointer = hs[pointerIdx] || hs[0];
-  const pincer = hs.find(h => h.pinch) || pointer;
-  const okHand = hs.find(h => h.ok) || pointer;
-
-  // —— 手掌顺/逆时针旋转 → 角速度 ——
-  // 用「手腕(0)→中指根(9)」主轴与「食指根(5)→小指根(17)」横轴的组合角，
-  // 比单用横轴更稳定；逐帧差分（处理 ±π 跨界）后做对称增益与快速平滑。
+  // One stable pose controls one primary effect. Both open hands explicitly select zoom.
+  leadHandIdx = 0;
+  const pointer = hs[0];
   const tNow = now();
-  const pa = pointer.palmAngle;
-  let spinActive = false;
-  if (lastPalmAngle !== null && tNow - lastPalmAngleTime < 100) {
-    let d = pa - lastPalmAngle;
-    if (d > Math.PI) d -= Math.PI * 2;
-    if (d < -Math.PI) d += Math.PI * 2;
-    // 角度死区：滤掉手掌静止时的微小抖动（原来 0.005 太小，静止也会让树缓慢自转）
-    if (Math.abs(d) > 0.014) {
-      const dtSec = Math.max((tNow - lastPalmAngleTime) / 1000, 0.016);
-      // 对称增益：两个方向用同样的放大系数，避免左小右大
-      const SPIN_GAIN = 1.7;
-      let rawSpin = clamp((d / dtSec) * SPIN_GAIN, -3.2, 3.2);
-      // 速度级死区：极慢的角度漂移也不算"在转"，进一步稳住静止画面
-      if (Math.abs(rawSpin) < 0.28) rawSpin = 0;
-      // 镜像：屏幕左右翻转，旋转方向反向符合直觉
-      smoothSpin += (-rawSpin - smoothSpin) * 0.5;
-      spinActive = Math.abs(rawSpin) > 0;
-    } else {
-      smoothSpin *= 0.82; // 停转时更快衰减到静止
-    }
+  smoothOpenness += (pointer.openness - smoothOpenness) * 0.32;
+  gesture.openness = smoothOpenness;
+  const pa = Math.atan2(list[0][9].y-list[0][0].y, list[0][9].x-list[0][0].x);
+  const rotateEligible = hs.length === 1 && pointer.openness > 0.62 && !pointer.ok && !pointer.pinch && !pointer.point;
+  let rawSpin = 0;
+  if (rotateEligible && lastPalmAngle !== null && tNow-lastPalmAngleTime < 250) {
+    const d = Math.atan2(Math.sin(pa-lastPalmAngle), Math.cos(pa-lastPalmAngle));
+    const velocity = d / Math.max((tNow-lastPalmAngleTime)/1000, 0.025);
+    if (Math.abs(d) > 0.022 && Math.abs(velocity) > 0.55 && Math.abs(d) < 0.8) rawSpin = clamp(-velocity*1.35,-2.5,2.5);
   }
-  // 旋转与「食指主导」手势互斥：
-  //   伸食指 / 捏合 / OK 时，掌心角度的变化不该被当成「旋掌」，
-  //   避免「明明是伸食指却被识别成向右旋转」。
-  const indexLeading = gesture.point || gesture.pinch || gesture.ok;
-  if (indexLeading) { smoothSpin = 0; spinActive = false; }
-  if (!spinActive) smoothSpin *= 0.94;
-  lastPalmAngle = pa;
+  smoothSpin = rotateEligible ? smoothSpin*0.68 + rawSpin*0.32 : 0;
+  lastPalmAngle = rotateEligible ? pa : null;
   lastPalmAngleTime = tNow;
-  gesture.spin = smoothSpin;
-  gesture.spinActive = Math.abs(smoothSpin) > 0.1 && !indexLeading;
-  if (!gesture.spinActive) gesture.spin = 0;
-
-  // 镜像到用户看到的画面
-  const mx = (p) => 1 - p.x;
-  gesture.indexX = mx(pointer.index);
-  gesture.indexY = pointer.index.y;
-  gesture.pointX = mx(pointer.index);
-  gesture.pointY = pointer.index.y;
-  gesture.pinchX = mx(pincer.pinchPoint);
-  gesture.pinchY = pincer.pinchPoint.y;
-  gesture.palmX = mx(pointer.palm.x);
-  gesture.palmY = pointer.palm.y;
-
-  // 双手：手掌间距 → 整体缩放；单手：张合度 → 轻微缩放（均平滑）
-  let rawScale;
-  if (hs.length >= 2) {
-    const span = dist2(hs[0].palm, hs[1].palm);
-    rawScale = lerp(0.72, 1.62, smoothstep(0.12, 0.68, span));
-  } else {
-    rawScale = 0.82 + 0.36 * gesture.openness;
+  const prediction = recognize(list[0]);
+  const candidate = choosePose(hs,smoothSpin,learnConfig.takeover && hs.length === 1 ? prediction : null);
+  const mode = settlePose(poseState,candidate,tNow);
+  gesture.mode = mode;
+  gesture.ok = mode === "ok";
+  gesture.point = mode === "point";
+  gesture.pinch = mode === "pinch";
+  gesture.spinActive = mode === "spin" && candidate === "spin";
+  gesture.spin = gesture.spinActive ? smoothSpin : 0;
+  if (gesture.ok && !okPrev && tNow > okCooldownUntil) {
+    gesture.okPulse++;
+    okCooldownUntil = tNow + 2600;
   }
-  smoothScale += (rawScale - smoothScale) * 0.18;
+  okPrev = gesture.ok;
+  const mx = p => 1-p.x;
+  gesture.indexX = gesture.pointX = mx(pointer.index);
+  gesture.indexY = gesture.pointY = pointer.index.y;
+  gesture.pinchX = mx(pointer.pinchPoint);
+  gesture.pinchY = pointer.pinchPoint.y;
+  gesture.palmX = mx(pointer.palm);
+  gesture.palmY = pointer.palm.y;
+  if (mode === "scale" && candidate === "scale") {
+    const span = dist2(hs[0].palm,hs[1].palm);
+    const target = lerp(0.72,1.62,smoothstep(0.12,0.68,span));
+    smoothScale += (target-smoothScale)*0.20;
+  }
   gesture.scale = smoothScale;
-
-  // 手掌运动路径
-  gesture.palmPath.push({ x: gesture.palmX, y: gesture.palmY, t: now() });
-  const cutoff = now() - 1400;
-  while (gesture.palmPath.length && gesture.palmPath[0].t < cutoff) gesture.palmPath.shift();
+  gesture.palmPath.push({x:gesture.palmX,y:gesture.palmY,t:tNow});
+  while (gesture.palmPath.length && gesture.palmPath[0].t < tNow-1400) gesture.palmPath.shift();
   if (gesture.palmPath.length > 48) gesture.palmPath.shift();
   gesture.pathActive = gesture.palmPath.length > 3;
-
-  // 模式优先级：OK > 指向 > 捏合 > 旋转 > 握拳/张开
-  gesture.mode = gesture.ok ? "ok"
-    : gesture.point ? "point"
-    : gesture.pinch ? "pinch"
-    : gesture.spinActive ? "spin"
-    : gesture.openness < 0.32 ? "fist"
-    : "open";
 
   if (debugOn) {
     const fmt = (h, i) => `手${i} 指[${h.exts.map(e => e.toFixed(2)).join(" ")}] ` +
@@ -602,7 +555,7 @@ function updateGesture(results) {
       `${h.point ? "●指" : "○"}${h.pinch ? "捏" : ""}${h.ok ? "OK" : ""} 张${h.openness.toFixed(2)}`;
     const lines = hs.map(fmt);
     lines.push(`→ 模式 ${gesture.mode}  指${gesture.point ? "✓" : "✗"} OK${gesture.ok ? "✓" : "✗"} 旋${gesture.spin.toFixed(2)}`);
-    lines.push(`OK: 中无小三指>0.52 + 拇指食指成圈`);
+    lines.push(`OK: 三指伸直 + 拇指食指紧密成圈 + 食指弯曲`);
     lines.push(`指: 弯>145° 伸距>1.22`);
     renderDebug(lines.join("\n"));
   }
@@ -785,7 +738,8 @@ function updateHUD() {
   const label = {
     idle: ["等待手势", "张开手掌，让树在光里舒展", 0.15],
     fist: ["握拳 · 聚合", "星光收拢，化作一棵圣诞树", 1 - gesture.openness],
-    open: ["张开 · 绽放", "双手开合，缩放并扩散这棵树", gesture.openness],
+    open: ["张开 · 绽放", "单手张开，让粒子散开", gesture.openness],
+    scale: ["双手 · 缩放", "双手张开并拉近或拉远，仅调整大小", 0.8],
     pinch: ["捏合 · 悬浮", "星光悬停散开，看着这棵树", 0.9],
     spin: ["旋掌 · 转动", "顺 / 逆时针转动手掌，让树旋转", 0.7],
     point: ["指尖 · 牵引", "食指牵引星光，让光随笔尖流动", 1],
@@ -1253,9 +1207,7 @@ function startLoop() {
     const landmarks = updateGesture(results);
 
     // —— 机器学习识别：对主导手提取特征 → 预测 → 可选接管 ——
-    const learnLm = currentLandmarks[leadHandIdx] || currentLandmarks[0];
-    recognize(learnLm || null);
-    applyTakeover();
+    // Recognition and optional ML now pass through the same stable pose arbiter.
 
     drawOverlay(landmarks);
     drawTrail();
