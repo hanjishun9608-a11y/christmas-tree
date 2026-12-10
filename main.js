@@ -581,8 +581,8 @@ function positionGreeting() {
   // Limit rim projection when orbiting nearly edge-on. Keep a small, intentional gap.
   const baseY=Math.min(bottomY,centerY+innerHeight*.09);
   const clean=document.getElementById("experience").classList.contains("is-cinema");
-  const footer=clean?18:innerWidth<=720?67:88;
-  const gap=innerWidth<=720?5:10;
+  const footer=clean?18:innerHeight<=500&&innerWidth>innerHeight?62:innerWidth<=720?67:88;
+  const gap=innerWidth<=720?5:8;
   const top=Math.max(innerHeight*.48,Math.min(baseY+gap,innerHeight-footer-greetingHeight));
   if(Math.abs(top-lastGreetingTop)>1) {
     greetingEl.style.setProperty("--tree-greeting-top",Math.round(top)+"px");
@@ -645,6 +645,33 @@ function animate() {
 /* ============================================================
    六、启动
    ============================================================ */
+// Fit the enlarged hero to the available viewport, reserving room for the greeting.
+function fitHeroFrame(w,h) {
+  const aspect=w/h, t=Math.tan(55*Math.PI/360), mobile=w<=720, short=h<=500&&w>h;
+  const topSafe=short?38:Math.max(58,h*.085);
+  const titleHeight=short?46:Math.min(mobile?43:68,Math.max(mobile?25:32,w*(mobile?.068:.047)))*1.48;
+  const footer=short?62:mobile?67:88;
+  const bottomSafe=footer+titleHeight+10;
+  for(let d=Math.max(16.2,11.05/aspect);d<=48;d+=.2) {
+    for(let targetY=-.6;targetY>=-3.8;targetY-=.1) {
+      const v=1.15,L=Math.hypot(d,v);
+      const project=(x,y,z)=>{
+        const sy=(d*(y-targetY)-v*z)/L;
+        const depth=L-(v*(y-targetY)+d*z)/L;
+        return [w/2+x/(depth*t*aspect)*w/2,h/2-sy/(depth*t)*h/2];
+      };
+      const crown=project(0,5.9,0)[1];
+      let base=-Infinity,edge=0;
+      for(let j=0;j<16;j++){
+        const a=j*Math.PI/8,p=project(5.4*Math.cos(a),-4.95,5.4*Math.sin(a));
+        base=Math.max(base,p[1]);edge=Math.max(edge,Math.abs(p[0]-w/2));
+      }
+      base=Math.min(base,project(0,-4.8,0)[1]+h*.09);
+      if(crown>=topSafe&&base<=h-bottomSafe&&edge<=w*.48) return {distance:d,targetY};
+    }
+  }
+  return {distance:Math.max(23.5,12.5/aspect),targetY:-.9};
+}
 export function bootScene() {
   if (booted) return;
   booted = true;
@@ -662,8 +689,8 @@ export function bootScene() {
   scene.fog = new THREE.FogExp2(0x030a10, 0.006);
 
   camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
-  const aspect = window.innerWidth / window.innerHeight;
-  camera.position.set(0, 0.4, aspect < 0.75 ? Math.max(23.5, 12.5 / aspect) : 19.5);
+  let heroFrame=fitHeroFrame(window.innerWidth,window.innerHeight);
+  camera.position.set(0, heroFrame.targetY+1.15, heroFrame.distance);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -672,7 +699,7 @@ export function bootScene() {
   controls.minDistance = 8;
   controls.maxDistance = Math.max(34, camera.position.z + 3);
   controls.maxPolarAngle = Math.PI * 0.88;
-  controls.target.set(0, -0.9, 0);
+  controls.target.set(0, heroFrame.targetY, 0);
 
   clock = new THREE.Clock();
 
@@ -690,6 +717,14 @@ export function bootScene() {
   photos.forEach(createPhotoObject);
 
   window.addEventListener("resize", () => {
+    const nextFrame=fitHeroFrame(window.innerWidth,window.innerHeight);
+    // Preserve orbit direction and relative user zoom across screen rotations.
+    const offset=camera.position.clone().sub(controls.target);
+    const zoom=nextFrame.distance/heroFrame.distance;
+    controls.target.y=nextFrame.targetY;
+    controls.maxDistance=Math.max(34,nextFrame.distance+3);
+    camera.position.copy(controls.target).add(offset.multiplyScalar(zoom));
+    heroFrame=nextFrame;
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
