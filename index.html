@@ -4,7 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#030b08">
-<title>A Christmas Wish · 圣诞的心愿</title>
+<title>A Christmas Wish · 送你一棵圣诞树</title>
+<meta name="description" content="愿这一树星光，落进你的掌心。打开专属圣诞祝福。">
+<meta property="og:title" content="送你一棵圣诞树">
+<meta property="og:description" content="愿这一树星光，落进你的掌心。">
+<meta property="og:image" content="https://hanjishun9608-a11y.github.io/christmas-tree/preview.png">
 <link rel="stylesheet" href="./styles.css">
 
 <!-- Three.js 模块映射：全部指向本地 vendor，彻底摆脱 CDN，离线可用 -->
@@ -47,6 +51,7 @@
     </div>
 
     <nav class="top-actions" aria-label="控制">
+      <button class="icon-btn icon-btn--wide" id="share-btn" title="分享专属祝福" aria-label="分享专属祝福"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V3m-5 5 5-5 5 5M5 12v8h14v-8"/></svg><span>分享</span></button>
       <button class="icon-btn" id="fullscreen-btn" title="全屏" aria-label="全屏">
         <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
           <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
@@ -343,10 +348,10 @@
           <span class="btn__copy"><b id="start-camera-label">开启摄像头</b><small>用手势点亮这棵树</small></span>
           <span class="btn__arrow">→</span>
         </button>
-        <button class="btn btn--ghost" id="start-demo">无摄像头漫游</button>
+        <button class="btn btn--ghost" id="start-demo">直接观赏（无需摄像头）</button>
       </div>
 
-      <div class="load-status" id="load-status"><i></i><span id="load-status-text">正在准备手势识别…</span></div>
+      <div class="load-status" id="load-status"><i></i><span id="load-status-text">可直接观赏 · 摄像头按需开启</span></div>
 
       <ul class="intro__legend">
         <li><span class="legend-dot"></span>握拳 · 聚合成树</li>
