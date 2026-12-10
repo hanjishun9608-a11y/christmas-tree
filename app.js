@@ -5,7 +5,7 @@ import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, puls
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
 import { choosePose, settlePose } from "./gesture-stable.js";
-import { startMusic, setMusicEnabled, musicEnabled, playEffect } from "./christmas-audio.js";
+import { startMusic, setMusicEnabled, musicEnabled, playEffect } from "./christmas-audio.js?v=5";
 import { recognize, updateTrainer, initTrainer, showTrainer, resetRecognition, setPreviewMode, togglePreviewMode, config as learnConfig } from "./gesture-learn.js";
 
 console.log("✅ app.js loaded");
@@ -1177,10 +1177,10 @@ document.getElementById("share-btn").addEventListener("click", async () => {
 const musicBtn=$("music-btn");
 function syncMusicButton(){
  musicBtn.setAttribute("aria-pressed",String(musicEnabled()));
- musicBtn.title=musicEnabled()?"关闭音乐":"开启音乐";
+ musicBtn.title=musicEnabled()?"关闭互动音效":"开启互动音效";
  musicBtn.classList.toggle("is-muted",!musicEnabled());
 }
-musicBtn.addEventListener("click",()=>{setMusicEnabled(!musicEnabled()).then(ok=>{syncMusicButton();if(musicEnabled()&&!ok)showToast("浏览器限制了音乐，请再次点击开启",3000);});});
+musicBtn.addEventListener("click",()=>{setMusicEnabled(!musicEnabled()).then(ok=>{syncMusicButton();if(musicEnabled()&&!ok)showToast("浏览器限制了音效，请再次点击开启",3000);});});
 syncMusicButton();
 els.startCamera.addEventListener("click",()=>{startMusic();startCamera();});
 els.startDemo.addEventListener("click", () => {
