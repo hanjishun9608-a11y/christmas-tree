@@ -602,13 +602,13 @@ function animate() {
     // Rotation changes orientation only; never overrides the last spread command.
     else if (gesture.mode === "scale") mappedScale = clamp(gesture.scale, 0.55, 1.75);
   }
-  const target = gesture.mode === "ok" || gesture.wishActive ? 1 : mappedSpread;
+  const target = gesture.wishActive ? 1 : mappedSpread;
   spreadCur += (target - spreadCur) * (1 - Math.exp(-dt * 8.5));
 
   // 整体淡出：OK 文案展示期间粒子几乎隐去，让文案成为绝对主角
   let fadeTarget = 1;
   if (gesture.wishActive) fadeTarget = 0.06;          // 文案：粒子隐去
-  fadeCur += (fadeTarget - fadeCur) * (1 - Math.exp(-dt * (gesture.wishActive ? 4.5 : 3.2)));
+  fadeCur += (fadeTarget - fadeCur) * (1 - Math.exp(-dt * (gesture.wishActive ? 4.5 : 9)));
 
   const sTarget = mappedScale;
   scaleCur += (sTarget - scaleCur) * (1 - Math.exp(-dt * 8));
