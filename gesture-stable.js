@@ -49,3 +49,17 @@ export function selectPhotoTarget(items,x,y,dx,dy,radius,clean,stickyId) {
   if(sticky&&(clean||sticky.score<=radius*1.35))return sticky;
   return scored.find(p=>p.score<=radius)|| (clean?scored[0]:undefined);
 }
+
+// A wish is an interruptible presentation, not a blocking gesture mode.
+export function wishInterruption(state,candidate,t) {
+  const valid=["fist","open","spin","point","pinch","scale"].includes(candidate);
+  if(!valid){state.since=null;return false;}
+  if(state.since===null)state.since=t;
+  return t-state.since>=45;
+}
+// Each new pointing gesture advances the album, independent of screen coordinates.
+export function nextPhotoRecord(records,lastId) {
+  if(!records.length)return null;
+  const i=records.findIndex(p=>p.id===lastId);
+  return records[(i+1)%records.length];
+}
