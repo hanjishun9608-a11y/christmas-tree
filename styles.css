@@ -3083,3 +3083,15 @@ textarea:focus {
   .intro__content { max-width: 100%; }
   .cinema-exit { top: max(12px, env(safe-area-inset-top)); }
 }
+
+/* V4 festive typography and audio control */
+.christmas-greeting { position:absolute; z-index:4; left:50%; bottom:clamp(110px,15vh,150px); transform:translateX(-50%); display:flex; align-items:center; gap:clamp(10px,2vw,24px); pointer-events:none; white-space:nowrap; color:#f6d692; text-shadow:0 0 12px rgba(245,191,90,.5),0 0 35px rgba(234,167,59,.25); }
+.christmas-greeting__word { font-family:Georgia,"Times New Roman",serif; font-size:clamp(30px,5.1vw,76px); font-weight:400; font-style:italic; letter-spacing:-.045em; line-height:1.15; }
+.christmas-greeting__word em { font-weight:400; }
+.christmas-greeting__star { font-size:clamp(10px,1.5vw,19px); color:#e7bc6c; }
+#experience.viewer-open .christmas-greeting { opacity:0; }
+#experience:has(.wish-quote.is-visible) .christmas-greeting { opacity:0; }
+#music-btn.is-muted { opacity:.45; position:relative; }
+#music-btn.is-muted::after { content:""; position:absolute; width:24px; height:1px; background:currentColor; transform:rotate(-45deg); }
+@media (max-width:720px) { .christmas-greeting { bottom: max(106px, calc(env(safe-area-inset-bottom) + 90px)); } .christmas-greeting__word { font-size:clamp(28px,8vw,48px); } .top-actions { flex-wrap:wrap; justify-content:center; } }
+#experience.is-cinema .christmas-greeting { bottom:max(32px,env(safe-area-inset-bottom)); }
