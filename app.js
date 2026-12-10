@@ -1,10 +1,10 @@
 // ============================================================
 // app.js — MediaPipe 手势识别 + 全部 UI 交互
 // ============================================================
-import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=16";
+import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=17";
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
-import { choosePose, settlePose, selectPhotoTarget } from "./gesture-stable.js?v=14";
+import { choosePose, settlePose, selectPhotoTarget, isOpenPalm, palmMotion, interruptsWish } from "./gesture-stable.js?v=17";
 import { startMusic, setMusicEnabled, musicEnabled, playEffect } from "./christmas-audio.js?v=5";
 import { recognize, updateTrainer, initTrainer, showTrainer, resetRecognition, setPreviewMode, togglePreviewMode, config as learnConfig } from "./gesture-learn.js";
 
@@ -98,6 +98,7 @@ let viewerAutoCloseTimer = null;
 
 // OK 文案展示状态
 let wishAnimating = false;
+let wishTimer=0,wishExitTimer=0;
 let lastWishIndex = -1;
 
 // 手势平滑 / 手掌旋转追踪
@@ -107,6 +108,7 @@ let lastPalmAngle = null;
 let lastPalmAngleTime = 0;
 let smoothSpin = 0;
 let spinHoldUntil = 0, heldSpin = 0;
+const palmHistory=[];
 const poseState = { mode: "idle", pending: "idle", since: 0 };
 let okPrev = false;          // 上一帧 OK 状态，用于边沿触发
 let okCooldownUntil = 0;     // OK 触发冷却
@@ -138,7 +140,7 @@ function resetGestureState() {
   lastPalmAngle = null;
   lastPalmAngleTime = 0;
   smoothSpin = 0;
-  spinHoldUntil = 0; heldSpin = 0;
+  spinHoldUntil = 0; heldSpin = 0; palmHistory.length=0;
   smoothOpenness = 0;
   Object.assign(poseState, { mode: "idle", pending: "idle", since: now() });
   smoothScale = 1;
@@ -197,7 +199,7 @@ bus.on("ui:reset-gesture", () => {
   lastPalmAngle = null;
   lastPalmAngleTime = 0;
   smoothSpin = 0;
-  spinHoldUntil = 0; heldSpin = 0;
+  spinHoldUntil = 0; heldSpin = 0; palmHistory.length=0;
 });
 function renderDebug(text) {
   if (!debugOn) return;
@@ -483,7 +485,7 @@ function updateGesture(results) {
     gesture.scale = smoothScale;
     gesture.spin = smoothSpin;
     gesture.spinActive = false;
-    spinHoldUntil = 0; heldSpin = 0;
+    spinHoldUntil = 0; heldSpin = 0; palmHistory.length=0;
     gesture.ok = false;
     okPrev = false;
     lastPalmAngle = null;
@@ -510,25 +512,20 @@ function updateGesture(results) {
   const tNow = now();
   smoothOpenness += (pointer.openness - smoothOpenness) * 0.48;
   gesture.openness = smoothOpenness;
-  const pa = Math.atan2(list[0][9].y-list[0][0].y, list[0][9].x-list[0][0].x);
-  const rotateEligible = hs.length === 1 && pointer.openness > 0.62 && !pointer.ok && !pointer.pinch && !pointer.point;
-  let rawSpin = 0;
-  if (rotateEligible && lastPalmAngle !== null && tNow-lastPalmAngleTime < 250) {
-    const d = Math.atan2(Math.sin(pa-lastPalmAngle), Math.cos(pa-lastPalmAngle));
-    const velocity = d / Math.max((tNow-lastPalmAngleTime)/1000, 0.025);
-    if (Math.abs(d) > 0.022 && Math.abs(velocity) > 0.48 && Math.abs(d) < 0.8) rawSpin = clamp(-velocity*3.1,-4.5,4.5);
-  }
-  smoothSpin = rotateEligible ? smoothSpin*0.38 + rawSpin*0.62 : 0;
-  if (rotateEligible && Math.abs(rawSpin) >= 1.45 && Math.abs(smoothSpin) >= .85) {
-    heldSpin = Math.sign(rawSpin)*Math.max(1.65,Math.abs(smoothSpin));
-    spinHoldUntil = tNow+650;
-  } else if (!rotateEligible || tNow >= spinHoldUntil) {spinHoldUntil=0;heldSpin=0;}
-  const rotating = rotateEligible && tNow < spinHoldUntil;
-  const spinCommand = rotating ? heldSpin : smoothSpin;
-  lastPalmAngle = rotateEligible ? pa : null;
-  lastPalmAngleTime = tNow;
-  const prediction = (!learnConfig.previewMode || learnConfig.takeover) ? recognize(list[0]) : null;
-  const candidate = rotating ? "spin" : choosePose(hs,0,learnConfig.takeover && hs.length === 1 ? prediction : null);
+  const lm=list[0];
+  const roll=Math.atan2(lm[9].y-lm[0].y,lm[9].x-lm[0].x);
+  const yaw=Math.atan2((lm[17].z||0)-(lm[5].z||0),Math.abs(lm[17].x-lm[5].x)+.015);
+  const rotateEligible=hs.length===1 && isOpenPalm(pointer);
+  const motion=rotateEligible?palmMotion(palmHistory,tNow,roll,yaw):0;
+  if(!rotateEligible){palmHistory.length=0;spinHoldUntil=0;heldSpin=0;}
+  else if(Math.abs(motion)>.65){
+    heldSpin=Math.sign(motion)*Math.max(1.4,Math.abs(motion));
+    spinHoldUntil=tNow+500;
+  } else if(tNow>=spinHoldUntil){heldSpin=0;spinHoldUntil=0;}
+  const rotating=rotateEligible&&tNow<spinHoldUntil;
+  const spinCommand=rotating?heldSpin:0;
+  const prediction=(!learnConfig.previewMode||learnConfig.takeover)?recognize(list[0]):null;
+  const candidate=choosePose(hs,spinCommand,learnConfig.takeover&&hs.length===1?prediction:null);
   const mode = settlePose(poseState,candidate,tNow);
   gesture.mode = mode;
   gesture.ok = mode === "ok";
@@ -536,6 +533,7 @@ function updateGesture(results) {
   gesture.pinch = mode === "pinch";
   gesture.spinActive = mode === "spin" && candidate === "spin";
   gesture.spin = gesture.spinActive ? spinCommand : 0;
+  if(gesture.wishActive&&interruptsWish(mode,candidate)) dismissWishQuote();
   if (gesture.ok && !okPrev && tNow > okCooldownUntil) {
     gesture.okPulse++;
     okCooldownUntil = tNow + 2600;
@@ -805,6 +803,14 @@ const WISHES = [
   ["此去经年，愿你平安喜乐", "peace be with you"],
 ];
 
+function dismissWishQuote() {
+  clearTimeout(wishTimer);clearTimeout(wishExitTimer);
+  wishTimer=wishExitTimer=0;
+  const q=els.wishQuote;
+  [q,els.wishQuoteText,els.wishQuoteEn,q.querySelector(".wish-quote__ornament")].forEach(el=>el?.getAnimations().forEach(a=>a.cancel()));
+  q.classList.remove("is-visible");
+  wishAnimating=false;gesture.wishActive=false;
+}
 function showWishQuote() {
   if (wishAnimating) return;
   let i = Math.floor(Math.random() * WISHES.length);
@@ -838,17 +844,13 @@ function showWishQuote() {
     { opacity: 1, transform: "translateY(0)" },
   ], { duration: 800, delay: 560, easing: ease, fill: "forwards" });
 
-  setTimeout(() => {
+  wishTimer=setTimeout(() => {
     q.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, easing: "ease-in", fill: "forwards" });
     text.animate([
       { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
       { opacity: 0, transform: "translateY(-18px)", filter: "blur(10px)" },
     ], { duration: 900, easing: "ease-in", fill: "forwards" });
-    setTimeout(() => {
-      q.classList.remove("is-visible");
-      wishAnimating = false;
-      gesture.wishActive = false;    // 文案收起，粒子平滑恢复
-    }, 900);
+    wishExitTimer=setTimeout(dismissWishQuote,900);
   }, 9000);
 }
 
