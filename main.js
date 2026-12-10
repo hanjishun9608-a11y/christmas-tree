@@ -166,7 +166,7 @@ function spiralTreePoint(i, total) {
 /* ============================================================
    三、发光粒子系统（GPU 插值，丝滑）
    ============================================================ */
-const PARTICLE_COUNT = 28000;
+const PARTICLE_COUNT = matchMedia("(pointer: coarse)").matches ? 16000 : 28000;
 
 const VERT = `
   attribute vec3 aTree;
@@ -259,7 +259,7 @@ function buildTreeParticles() {
   treeUniforms = {
     uSpread: { value: 0 },
     uTime: { value: 0 },
-    uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) },
+    uDpr: { value: Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.25 : 2) },
     uFade: { value: 1 },
   };
   const mat = new THREE.ShaderMaterial({
@@ -563,7 +563,7 @@ export function bootScene() {
 
   const canvas = document.getElementById("scene-canvas");
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.25 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -574,7 +574,7 @@ export function bootScene() {
   scene.fog = new THREE.FogExp2(0x030a10, 0.006);
 
   camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
-  camera.position.set(0, 1.2, 19);
+  camera.position.set(0, 1.2, window.innerWidth / window.innerHeight < 0.75 ? 26 : 19);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -603,7 +603,7 @@ export function bootScene() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
-    if (treeUniforms) treeUniforms.uDpr.value = Math.min(window.devicePixelRatio || 1, 2);
+    if (treeUniforms) treeUniforms.uDpr.value = Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.25 : 2);
   });
 
   animate();
