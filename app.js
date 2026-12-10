@@ -226,10 +226,10 @@ function fitName(el, text) {
   // 中文/全角按 1 个宽字符计，英文数字按 0.58 计，得到「视觉宽度」
   const width = chars.reduce((s, c) => s + (/[\u2E80-\u9FFF\uFF00-\uFFEF]/.test(c) ? 1 : 0.58), 0) || 1;
   const isNarrow = window.innerWidth <= 720;
-  const maxFont = isNarrow ? 28 : 44;
-  const minFont = isNarrow ? 15 : 16;
+  const maxFont = isNarrow ? 18 : 25;
+  const minFont = isNarrow ? 11 : 13;
   // 单行能容纳的视觉字符数（随屏宽变化）；超出后按行数与宽度综合缩小
-  const maxLineWidth = isNarrow ? 7 : 9;
+  const maxLineWidth = isNarrow ? 6 : 8;
   let size = maxFont;
   if (width > maxLineWidth) {
     // 目标：控制在约 3 行内，同时字号不低于 minFont
