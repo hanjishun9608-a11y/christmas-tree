@@ -504,16 +504,19 @@ function updatePhotos(time, fade = 1) {
   }
 }
 
+let mappedSpread = 0;
+let mappedScale = 1;
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.getElapsedTime();
 
   // 手势 → 形态
-  let target = smoothstep(0.16, 0.82, gesture.openness);
-  if (!gesture.handPresent) target = 0;
-  if (gesture.pinch) target = Math.max(target, 0.9);   // 捏合：保持散开
-  if (gesture.ok) target = 1;                          // OK：粒子彻底四散
+  if (!gesture.handPresent) { mappedSpread = 0; mappedScale = 1; }
+  else if (gesture.mode === "fist") mappedSpread = 0;
+  else if (gesture.mode === "open" || gesture.mode === "pinch") mappedSpread = 1;
+  else if (gesture.mode === "scale") mappedScale = clamp(gesture.scale, 0.55, 1.75);
+  const target = gesture.mode === "ok" || gesture.wishActive ? 1 : mappedSpread;
   spreadCur += (target - spreadCur) * (1 - Math.exp(-dt * 4.2));
 
   // 整体淡出：OK 文案展示期间粒子几乎隐去，让文案成为绝对主角
@@ -521,14 +524,14 @@ function animate() {
   if (gesture.wishActive) fadeTarget = 0.06;          // 文案：粒子隐去
   fadeCur += (fadeTarget - fadeCur) * (1 - Math.exp(-dt * (gesture.wishActive ? 4.5 : 3.2)));
 
-  const sTarget = gesture.handPresent ? clamp(gesture.scale, 0.55, 1.75) : 1;
+  const sTarget = mappedScale;
   scaleCur += (sTarget - scaleCur) * (1 - Math.exp(-dt * 4));
   treeRoot.scale.setScalar(scaleCur);
 
   // 旋转：基础缓慢旋转 + 手掌顺逆时针控制；OK 四散时轻微加速，营造绽放感
-  spinCur += (gesture.spin - spinCur) * (1 - Math.exp(-dt * 6));
-  const spinBoost = gesture.ok ? 0.5 : 0;
-  treeRoot.rotation.y += dt * (0.06 + spreadCur * 0.12 + spinCur + spinBoost);
+  const spinTarget = gesture.mode === "spin" && gesture.spinActive ? gesture.spin : 0;
+  spinCur += (spinTarget - spinCur) * (1 - Math.exp(-dt * 12));
+  treeRoot.rotation.y += dt * (gesture.handPresent ? spinCur : 0.06 + spinCur);
   treeRoot.position.y = Math.sin(time * 0.7) * 0.1;
 
   // 更新 shader uniform（位置插值全在 GPU）
