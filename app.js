@@ -1,7 +1,7 @@
 // ============================================================
 // app.js — MediaPipe 手势识别 + 全部 UI 交互
 // ============================================================
-import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=15";
+import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=16";
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
 import { choosePose, settlePose, selectPhotoTarget } from "./gesture-stable.js?v=14";
@@ -516,19 +516,19 @@ function updateGesture(results) {
   if (rotateEligible && lastPalmAngle !== null && tNow-lastPalmAngleTime < 250) {
     const d = Math.atan2(Math.sin(pa-lastPalmAngle), Math.cos(pa-lastPalmAngle));
     const velocity = d / Math.max((tNow-lastPalmAngleTime)/1000, 0.025);
-    if (Math.abs(d) > 0.010 && Math.abs(velocity) > 0.25 && Math.abs(d) < 0.8) rawSpin = clamp(-velocity*3.1,-4.5,4.5);
+    if (Math.abs(d) > 0.022 && Math.abs(velocity) > 0.48 && Math.abs(d) < 0.8) rawSpin = clamp(-velocity*3.1,-4.5,4.5);
   }
   smoothSpin = rotateEligible ? smoothSpin*0.38 + rawSpin*0.62 : 0;
-  if (rotateEligible && Math.abs(rawSpin) >= .78) {
+  if (rotateEligible && Math.abs(rawSpin) >= 1.45 && Math.abs(smoothSpin) >= .85) {
     heldSpin = Math.sign(rawSpin)*Math.max(1.65,Math.abs(smoothSpin));
     spinHoldUntil = tNow+650;
-  } else if (!rotateEligible) {spinHoldUntil=0;heldSpin=0;}
+  } else if (!rotateEligible || tNow >= spinHoldUntil) {spinHoldUntil=0;heldSpin=0;}
   const rotating = rotateEligible && tNow < spinHoldUntil;
   const spinCommand = rotating ? heldSpin : smoothSpin;
   lastPalmAngle = rotateEligible ? pa : null;
   lastPalmAngleTime = tNow;
   const prediction = (!learnConfig.previewMode || learnConfig.takeover) ? recognize(list[0]) : null;
-  const candidate = rotateEligible && spinHoldUntil > 0 ? "spin" : choosePose(hs,spinCommand,learnConfig.takeover && hs.length === 1 ? prediction : null);
+  const candidate = rotating ? "spin" : choosePose(hs,0,learnConfig.takeover && hs.length === 1 ? prediction : null);
   const mode = settlePose(poseState,candidate,tNow);
   gesture.mode = mode;
   gesture.ok = mode === "ok";
