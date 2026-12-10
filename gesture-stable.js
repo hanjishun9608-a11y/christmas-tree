@@ -13,6 +13,19 @@ export function choosePose(hs,spin,ml) {
 }
 export function settlePose(state,candidate,t) {
   if(candidate!==state.pending) {state.pending=candidate; state.since=t;}
-  if(candidate!==state.mode && t-state.since >= (candidate==="spin"?120: candidate==="idle"?300:250)) state.mode=candidate;
+  if(candidate!==state.mode && t-state.since >= (candidate==="ok"?160:candidate==="idle"?160:candidate==="point"?65:candidate==="spin"?70:90)) state.mode=candidate;
   return state.mode;
+}
+
+// Score both the fingertip and its forward ray; clean mode does not require an exact hit.
+export function selectPhotoTarget(items,x,y,dx,dy,radius,clean,stickyId) {
+  const len=Math.hypot(dx,dy)||1; dx/=len;dy/=len;
+  const scored=items.filter(p=>p.visible&&p.nx>=0&&p.nx<=1&&p.ny>=0&&p.ny<=1).map(p=>{
+    const vx=p.x-x,vy=p.y-y,d=Math.hypot(vx,vy),along=vx*dx+vy*dy;
+    const ray=Math.hypot(vx-dx*Math.max(0,Math.min(radius*2,along)),vy-dy*Math.max(0,Math.min(radius*2,along)));
+    return {...p,d,score:Math.min(d,ray+radius*.12)+d*.10};
+  }).sort((a,b)=>a.score-b.score);
+  const sticky=scored.find(p=>p.id===stickyId);
+  if(sticky&&(clean||sticky.score<=radius*1.35))return sticky;
+  return scored.find(p=>p.score<=radius)|| (clean?scored[0]:undefined);
 }
