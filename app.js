@@ -1,7 +1,7 @@
 // ============================================================
 // app.js — MediaPipe 手势识别 + 全部 UI 交互
 // ============================================================
-import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=14";
+import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, pulsePhoto } from "./main.js?v=15";
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
 import { choosePose, settlePose, selectPhotoTarget } from "./gesture-stable.js?v=14";
@@ -106,6 +106,7 @@ let smoothScale = 1;
 let lastPalmAngle = null;
 let lastPalmAngleTime = 0;
 let smoothSpin = 0;
+let spinHoldUntil = 0, heldSpin = 0;
 const poseState = { mode: "idle", pending: "idle", since: 0 };
 let okPrev = false;          // 上一帧 OK 状态，用于边沿触发
 let okCooldownUntil = 0;     // OK 触发冷却
@@ -137,6 +138,7 @@ function resetGestureState() {
   lastPalmAngle = null;
   lastPalmAngleTime = 0;
   smoothSpin = 0;
+  spinHoldUntil = 0; heldSpin = 0;
   smoothOpenness = 0;
   Object.assign(poseState, { mode: "idle", pending: "idle", since: now() });
   smoothScale = 1;
@@ -195,6 +197,7 @@ bus.on("ui:reset-gesture", () => {
   lastPalmAngle = null;
   lastPalmAngleTime = 0;
   smoothSpin = 0;
+  spinHoldUntil = 0; heldSpin = 0;
 });
 function renderDebug(text) {
   if (!debugOn) return;
@@ -480,6 +483,7 @@ function updateGesture(results) {
     gesture.scale = smoothScale;
     gesture.spin = smoothSpin;
     gesture.spinActive = false;
+    spinHoldUntil = 0; heldSpin = 0;
     gesture.ok = false;
     okPrev = false;
     lastPalmAngle = null;
@@ -512,20 +516,26 @@ function updateGesture(results) {
   if (rotateEligible && lastPalmAngle !== null && tNow-lastPalmAngleTime < 250) {
     const d = Math.atan2(Math.sin(pa-lastPalmAngle), Math.cos(pa-lastPalmAngle));
     const velocity = d / Math.max((tNow-lastPalmAngleTime)/1000, 0.025);
-    if (Math.abs(d) > 0.022 && Math.abs(velocity) > 0.55 && Math.abs(d) < 0.8) rawSpin = clamp(-velocity*1.35,-2.5,2.5);
+    if (Math.abs(d) > 0.010 && Math.abs(velocity) > 0.25 && Math.abs(d) < 0.8) rawSpin = clamp(-velocity*3.1,-4.5,4.5);
   }
-  smoothSpin = rotateEligible ? smoothSpin*0.45 + rawSpin*0.55 : 0;
+  smoothSpin = rotateEligible ? smoothSpin*0.38 + rawSpin*0.62 : 0;
+  if (rotateEligible && Math.abs(rawSpin) >= .78) {
+    heldSpin = Math.sign(rawSpin)*Math.max(1.65,Math.abs(smoothSpin));
+    spinHoldUntil = tNow+650;
+  } else if (!rotateEligible) {spinHoldUntil=0;heldSpin=0;}
+  const rotating = rotateEligible && tNow < spinHoldUntil;
+  const spinCommand = rotating ? heldSpin : smoothSpin;
   lastPalmAngle = rotateEligible ? pa : null;
   lastPalmAngleTime = tNow;
   const prediction = (!learnConfig.previewMode || learnConfig.takeover) ? recognize(list[0]) : null;
-  const candidate = choosePose(hs,smoothSpin,learnConfig.takeover && hs.length === 1 ? prediction : null);
+  const candidate = rotating ? "spin" : choosePose(hs,spinCommand,learnConfig.takeover && hs.length === 1 ? prediction : null);
   const mode = settlePose(poseState,candidate,tNow);
   gesture.mode = mode;
   gesture.ok = mode === "ok";
   gesture.point = mode === "point";
   gesture.pinch = mode === "pinch";
   gesture.spinActive = mode === "spin" && candidate === "spin";
-  gesture.spin = gesture.spinActive ? smoothSpin : 0;
+  gesture.spin = gesture.spinActive ? spinCommand : 0;
   if (gesture.ok && !okPrev && tNow > okCooldownUntil) {
     gesture.okPulse++;
     okCooldownUntil = tNow + 2600;
@@ -766,7 +776,7 @@ function updateHUD() {
 /* ============================================================
    六、照片查看器常量
    ============================================================ */
-const VIEWER_SHOW_MS = 5000;   // 大图展示多久后自动关闭
+const VIEWER_SHOW_MS = 11000;   // 大图展示多久后自动关闭
 
 /* ============================================================
    六·五、OK 手势 —— 粒子四散 + 中央随机文案
@@ -839,7 +849,7 @@ function showWishQuote() {
       wishAnimating = false;
       gesture.wishActive = false;    // 文案收起，粒子平滑恢复
     }, 900);
-  }, 3600);
+  }, 9000);
 }
 
 let lastOkPulse = 0;
