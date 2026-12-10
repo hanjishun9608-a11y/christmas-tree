@@ -618,6 +618,8 @@ resizeTrail();
 function drawTrail() {
   const W = window.innerWidth, H = window.innerHeight;
   trailCtx.clearRect(0, 0, W, H);
+  // Cinema mode suppresses visual tracking only; recognition and effects continue.
+  if (root.classList.contains("is-cinema")) return;
 
   // —— 手掌运动轨迹 ——
   const path = gesture.palmPath;
