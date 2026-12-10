@@ -503,7 +503,7 @@ export function getScreenPhotos() {
       id: o.id,
       x: (ndc.x * 0.5 + 0.5) * W, y: (-ndc.y * 0.5 + 0.5) * H,
       nx: ndc.x * 0.5 + 0.5, ny: -ndc.y * 0.5 + 0.5,
-      visible: ndc.z < 1,
+      visible: ndc.z >= -1 && ndc.z < 1,
     };
   }).filter(p => p.visible);
 }
@@ -533,7 +533,7 @@ function updatePhotos(time, fade = 1) {
       s = st.s; ry = st.ry; rz = st.rz; oy = st.y; opa = st.o;
       if (p >= 1) o.enterStart = -1;
     }
-    o.highlight += (o.highlightTarget - o.highlight) * 0.12;
+    o.highlight += (o.highlightTarget - o.highlight) * 0.24;
     const k = clamp(spreadCur, 0, 1);
     const bob = Math.sin(time * 0.9 + o.phase) * 0.12;
     o.group.position.set(
@@ -569,12 +569,12 @@ function positionGreeting() {
   for (let i=0;i<16;i++) {
     const a=i*Math.PI/8;
     greetingAnchor.set(Math.cos(a)*5.4,TREE_BOTTOM-.15,Math.sin(a)*5.4);
-    treeRoot.localToWorld(greetingAnchor);
+    greetingAnchor.applyMatrix4(treeRoot.matrixWorld);
     greetingAnchor.project(camera);
     if (Number.isFinite(greetingAnchor.y)) bottomY=Math.max(bottomY,(1-greetingAnchor.y)*innerHeight/2);
   }
   greetingBase.set(0,TREE_BOTTOM,0);
-  treeRoot.localToWorld(greetingBase);
+  greetingBase.applyMatrix4(treeRoot.matrixWorld);
   greetingBase.project(camera);
   const centerY=(1-greetingBase.y)*innerHeight/2;
   if (!Number.isFinite(bottomY)) return;
@@ -591,8 +591,8 @@ function positionGreeting() {
 }
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const time = clock.getElapsedTime();
+  const dt = Math.min(clock.getDelta(), 0.12);
+  const time = clock.elapsedTime;
 
   // 手势 → 形态
   if (!gesture.handPresent) { mappedSpread = 0; mappedScale = 1; }
@@ -600,7 +600,7 @@ function animate() {
   else if (gesture.mode === "open" || gesture.mode === "pinch") mappedSpread = 1;
   else if (gesture.mode === "scale") mappedScale = clamp(gesture.scale, 0.55, 1.75);
   const target = gesture.mode === "ok" || gesture.wishActive ? 1 : mappedSpread;
-  spreadCur += (target - spreadCur) * (1 - Math.exp(-dt * 4.2));
+  spreadCur += (target - spreadCur) * (1 - Math.exp(-dt * 8.5));
 
   // 整体淡出：OK 文案展示期间粒子几乎隐去，让文案成为绝对主角
   let fadeTarget = 1;
@@ -608,12 +608,12 @@ function animate() {
   fadeCur += (fadeTarget - fadeCur) * (1 - Math.exp(-dt * (gesture.wishActive ? 4.5 : 3.2)));
 
   const sTarget = mappedScale;
-  scaleCur += (sTarget - scaleCur) * (1 - Math.exp(-dt * 4));
+  scaleCur += (sTarget - scaleCur) * (1 - Math.exp(-dt * 8));
   treeRoot.scale.setScalar(scaleCur);
 
   // 旋转：基础缓慢旋转 + 手掌顺逆时针控制；OK 四散时轻微加速，营造绽放感
   const spinTarget = gesture.mode === "spin" && gesture.spinActive ? gesture.spin : 0;
-  spinCur += (spinTarget - spinCur) * (1 - Math.exp(-dt * 12));
+  spinCur += (spinTarget - spinCur) * (1 - Math.exp(-dt * 16));
   treeRoot.rotation.y += dt * (gesture.handPresent ? spinCur : 0.06 + spinCur);
   treeRoot.position.y = Math.sin(time * 0.7) * 0.1;
   if (festiveProps) festiveProps.visible = !gesture.wishActive;
