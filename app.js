@@ -528,7 +528,7 @@ function updateGesture(results) {
   lastPalmAngle = rotateEligible ? pa : null;
   lastPalmAngleTime = tNow;
   const prediction = (!learnConfig.previewMode || learnConfig.takeover) ? recognize(list[0]) : null;
-  const candidate = rotating ? "spin" : choosePose(hs,spinCommand,learnConfig.takeover && hs.length === 1 ? prediction : null);
+  const candidate = rotateEligible && spinHoldUntil > 0 ? "spin" : choosePose(hs,spinCommand,learnConfig.takeover && hs.length === 1 ? prediction : null);
   const mode = settlePose(poseState,candidate,tNow);
   gesture.mode = mode;
   gesture.ok = mode === "ok";
