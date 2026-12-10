@@ -3073,3 +3073,13 @@ textarea:focus {
 @media (max-width: 720px) {
   .welcome-card { right: 12px; left: 12px; bottom: 108px; width: auto; }
 }
+
+/* Mobile sharing and safe-area layout */
+@media (max-width: 720px) {
+  .topbar { flex-wrap: wrap; gap: 8px; }
+  .top-actions { max-width: 100%; height: auto; }
+  .icon-btn { min-width: 40px; min-height: 40px; }
+  .intro { overflow-y: auto; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+  .intro__content { max-width: 100%; }
+  .cinema-exit { top: max(12px, env(safe-area-inset-top)); }
+}
