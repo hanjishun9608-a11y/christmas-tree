@@ -3189,3 +3189,7 @@ textarea:focus {
  #dedication .dedication__edit {width:26px;height:26px;opacity:1;}
 }
 #experience.is-cinema #dedication .dedication__edit {opacity:0;pointer-events:none;}
+
+/* V10: pure viewing hides tracking overlays, not the interactive scene. */
+#experience.is-cinema #trail-canvas,
+#experience.is-cinema #photo-aim-cursor { visibility:hidden; }
