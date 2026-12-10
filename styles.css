@@ -3084,14 +3084,47 @@ textarea:focus {
   .cinema-exit { top: max(12px, env(safe-area-inset-top)); }
 }
 
-/* V4 festive typography and audio control */
-.christmas-greeting { position:absolute; z-index:4; left:50%; bottom:clamp(110px,15vh,150px); transform:translateX(-50%); display:flex; align-items:center; gap:clamp(10px,2vw,24px); pointer-events:none; white-space:nowrap; color:#f6d692; text-shadow:0 0 12px rgba(245,191,90,.5),0 0 35px rgba(234,167,59,.25); }
-.christmas-greeting__word { font-family:Georgia,"Times New Roman",serif; font-size:clamp(30px,5.1vw,76px); font-weight:400; font-style:italic; letter-spacing:-.045em; line-height:1.15; }
-.christmas-greeting__word em { font-weight:400; }
-.christmas-greeting__star { font-size:clamp(10px,1.5vw,19px); color:#e7bc6c; }
+/* V6: Christmas lettering, harmonized with the warm particle palette. */
+.christmas-greeting {
+  position:absolute; z-index:4; left:50%; bottom:clamp(112px,15vh,154px);
+  transform:translateX(-50%); display:flex; align-items:center;
+  gap:clamp(10px,2.1vw,30px); pointer-events:none; white-space:nowrap;
+  color:var(--gold); transition:opacity .35s ease, bottom .35s ease;
+}
+.christmas-greeting__word {
+  display:block; padding:.12em .12em .18em;
+  font-family:"Snell Roundhand","Apple Chancery","Segoe Script","URW Chancery L","Palatino Linotype","Book Antiqua",Georgia,serif;
+  font-size:clamp(33px,5.6vw,82px); font-weight:400; font-style:italic;
+  letter-spacing:-.025em; line-height:1.2; text-align:center;
+  color:#e7c68a; text-shadow:0 0 7px rgba(255,224,160,.28),0 0 22px rgba(217,179,112,.16);
+}
+.christmas-greeting__word em { font-style:inherit; font-weight:inherit; }
+@supports ((-webkit-background-clip:text) or (background-clip:text)) {
+  .christmas-greeting__word {
+    background:linear-gradient(170deg,#fff1ce 8%,#ffe0a0 33%,#d9b370 60%,#a87a3d 100%);
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+    text-shadow:none; filter:drop-shadow(0 0 5px rgba(255,224,160,.26)) drop-shadow(0 0 14px rgba(217,179,112,.16));
+  }
+}
+.christmas-greeting__star {
+  display:flex; align-items:center; gap:9px; font-size:clamp(9px,1.3vw,16px);
+  color:var(--gold-bright); text-shadow:0 0 9px rgba(255,224,160,.45);
+}
+.christmas-greeting__star:first-child::before,
+.christmas-greeting__star:last-child::after {
+  content:""; display:block; width:clamp(14px,4vw,70px); height:1px;
+  background:linear-gradient(90deg,transparent,var(--gold-dim));
+}
+.christmas-greeting__star:last-child::after { transform:scaleX(-1); }
 #experience.viewer-open .christmas-greeting { opacity:0; }
 #experience:has(.wish-quote.is-visible) .christmas-greeting { opacity:0; }
 #music-btn.is-muted { opacity:.45; position:relative; }
 #music-btn.is-muted::after { content:""; position:absolute; width:24px; height:1px; background:currentColor; transform:rotate(-45deg); }
-@media (max-width:720px) { .christmas-greeting { bottom: max(106px, calc(env(safe-area-inset-bottom) + 90px)); } .christmas-greeting__word { font-size:clamp(28px,8vw,48px); } .top-actions { flex-wrap:wrap; justify-content:center; } }
+@media (max-width:720px) {
+  .christmas-greeting { bottom:max(106px,calc(env(safe-area-inset-bottom) + 90px)); gap:8px; max-width:94vw; }
+  .christmas-greeting__word { font-size:clamp(27px,7.9vw,54px); }
+  .christmas-greeting__star { gap:5px; }
+  .christmas-greeting__star:first-child::before,.christmas-greeting__star:last-child::after { width:clamp(8px,2.6vw,20px); }
+  .top-actions { flex-wrap:wrap; justify-content:center; }
+}
 #experience.is-cinema .christmas-greeting { bottom:max(32px,env(safe-area-inset-bottom)); }
