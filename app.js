@@ -5,6 +5,7 @@ import { bootScene, addPhoto, removePhoto, getScreenPhotos, highlightPhoto, puls
 import { HandLandmarker, FilesetResolver } from "./vendor/mediapipe/vision_bundle.mjs";
 import { gesture, photos, bus } from "./store.js";
 import { choosePose, settlePose } from "./gesture-stable.js";
+import { startMusic, setMusicEnabled, musicEnabled, playEffect } from "./christmas-audio.js";
 import { recognize, updateTrainer, initTrainer, showTrainer, resetRecognition, setPreviewMode, togglePreviewMode, config as learnConfig } from "./gesture-learn.js";
 
 console.log("✅ app.js loaded");
@@ -742,7 +743,7 @@ function updateHUD() {
     scale: ["双手 · 缩放", "双手张开并拉近或拉远，仅调整大小", 0.8],
     pinch: ["捏合 · 悬浮", "星光悬停散开，看着这棵树", 0.9],
     spin: ["旋掌 · 转动", "顺 / 逆时针转动手掌，让树旋转", 0.7],
-    point: ["指尖 · 牵引", "食指牵引星光，让光随笔尖流动", 1],
+    point: ["指尖 · 回忆", "食指对准照片保持片刻，即可放大", 1],
     ok: ["OK · 心愿", "星光四散，一句只给你的话", 1],
   }[gesture.mode] || ["等待手势", "", 0.2];
 
@@ -763,7 +764,7 @@ function updateHUD() {
 /* ============================================================
    六、照片查看器常量
    ============================================================ */
-const VIEWER_SHOW_MS = 3000;   // 大图展示多久后自动关闭
+const VIEWER_SHOW_MS = 5000;   // 大图展示多久后自动关闭
 
 /* ============================================================
    六·五、OK 手势 —— 粒子四散 + 中央随机文案
@@ -898,6 +899,7 @@ function openViewer(rec) {
   ], { duration: 800, delay: 260, easing: "cubic-bezier(0.16,1,0.3,1)", fill: "forwards" });
 
   highlightPhoto(rec.id, true);
+  playEffect("photo");
 
   // 展示后自动关闭，无需手动点
   clearTimeout(viewerAutoCloseTimer);
@@ -925,6 +927,40 @@ function closeViewer(silent = false) {
   root.classList.remove("viewer-open");
 }
 
+// Point at a projected photo for 700ms; latch until the gesture is released.
+let photoAim=null, aimSince=0, photoLatched=false, lastSoundMode="idle";
+function nearestPhoto(x,y,radius){
+ return getScreenPhotos().filter(p=>p.visible&&p.nx>=0&&p.nx<=1&&p.ny>=0&&p.ny<=1)
+ .map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)})).filter(p=>p.d<=radius).sort((a,b)=>a.d-b.d)[0];
+}
+function clearPhotoAim(){
+ if(photoAim!==null && (!viewerState.open||viewerState.id!==photoAim))highlightPhoto(photoAim,false);
+ photoAim=null;aimSince=0;
+}
+function watchPhotoGesture(t){
+ if(!gesture.handPresent||!gesture.point){
+  clearPhotoAim();photoLatched=false;
+  if(viewerState.open&&gesture.mode==="fist")closeViewer();
+  return;
+ }
+ if(photoLatched||viewerState.open||gesture.wishActive||root.classList.contains("panel-open"))return;
+ const hit=nearestPhoto(gesture.pointX*innerWidth,gesture.pointY*innerHeight,Math.max(46,Math.min(innerWidth,innerHeight)*.10));
+ if(!hit){clearPhotoAim();return;}
+ if(photoAim!==hit.id){clearPhotoAim();photoAim=hit.id;aimSince=t;highlightPhoto(hit.id,true);return;}
+ if(t-aimSince>=700){photoLatched=true;openViewer(photos.find(p=>p.id===hit.id));}
+}
+const photoCanvas=$("scene-canvas");let tapStart=null;
+photoCanvas.addEventListener("pointerdown",e=>{tapStart={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};});
+photoCanvas.addEventListener("pointercancel",()=>{tapStart=null;});
+photoCanvas.addEventListener("pointerup",e=>{
+ const s=tapStart;tapStart=null;
+ if(!s||s.id!==e.pointerId||performance.now()-s.t>500||Math.hypot(e.clientX-s.x,e.clientY-s.y)>10)return;
+ if(viewerState.open||gesture.wishActive)return;
+ const hit=nearestPhoto(e.clientX,e.clientY,48);if(hit)openViewer(photos.find(p=>p.id===hit.id));
+});
+function watchGestureSound(){
+ if(lastSoundMode!==gesture.mode){lastSoundMode=gesture.mode;playEffect(gesture.mode);}
+}
 // 手动关闭入口（键盘/无障碍），展示后也会自动关闭
 els.viewerClose.addEventListener("click", () => closeViewer());
 els.viewer.querySelector(".photo-viewer__backdrop").addEventListener("click", () => closeViewer());
@@ -1138,8 +1174,17 @@ document.getElementById("share-btn").addEventListener("click", async () => {
   try { if (navigator.share) { await navigator.share({ title: "送你一棵圣诞树", url: url.href }); return; } } catch (e) { if (e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(url.href); showToast("专属链接已复制，发送给好友即可", 3000); } catch { window.prompt("复制链接发送给好友", url.href); }
 });
-els.startCamera.addEventListener("click", startCamera);
+const musicBtn=$("music-btn");
+function syncMusicButton(){
+ musicBtn.setAttribute("aria-pressed",String(musicEnabled()));
+ musicBtn.title=musicEnabled()?"关闭音乐":"开启音乐";
+ musicBtn.classList.toggle("is-muted",!musicEnabled());
+}
+musicBtn.addEventListener("click",()=>{setMusicEnabled(!musicEnabled()).then(ok=>{syncMusicButton();if(musicEnabled()&&!ok)showToast("浏览器限制了音乐，请再次点击开启",3000);});});
+syncMusicButton();
+els.startCamera.addEventListener("click",()=>{startMusic();startCamera();});
 els.startDemo.addEventListener("click", () => {
+  startMusic();
   enterExperience(false);
   showToast("观赏模式 · 滑动旋转，双指或滚轮缩放", 4200);
 });
@@ -1212,6 +1257,8 @@ function startLoop() {
     drawOverlay(landmarks);
     drawTrail();
     updateHUD();
+    watchGestureSound();
+    watchPhotoGesture(t);
     watchOkPulse();
     updateTrainer(t);
   }
