@@ -290,7 +290,7 @@ window.addEventListener("resize", () => {
 (() => {
   let saved = "亲爱的";
   try { saved = localStorage.getItem(DEDICATION_KEY) ?? "亲爱的"; } catch (e) { /* 忽略 */ }
-  applyDedication(saved);
+  applyDedication(new URLSearchParams(location.search).get("to")?.slice(0,200) ?? saved);
 })();
 
 /* ============================================================
@@ -334,7 +334,9 @@ async function loadHandModel() {
     modelResolve?.(modelOk);
   }
 }
-loadHandModel();
+let modelStarted = false;
+function prepareHandModel() { if (!modelStarted) { modelStarted = true; loadHandModel(); } }
+setStatus("可直接观赏 · 摄像头按需开启", "ready");
 
 /* ============================================================
    三、手势分类
@@ -1085,7 +1087,7 @@ async function loadLocalPhotos() {
   if (localPhotosLoaded) return;
   localPhotosLoaded = true;
   try {
-    const res = await fetch("./api/photos");
+    const res = await fetch(location.hostname.endsWith(".github.io") ? "./photos.json" : "./api/photos");
     if (!res.ok) return;
     const data = await res.json();
     const list = Array.isArray(data.photos) ? data.photos : [];
@@ -1139,6 +1141,8 @@ function enterExperience(withCamera) {
 }
 
 async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) { enterExperience(false); showToast("当前浏览器不支持摄像头，请用系统浏览器开启；可直接触屏观赏", 4500); return; }
+  prepareHandModel();
   if (stream) { enterExperience(true); startLoop(); return; }
 
   // 模型未就绪时先等待，而不是静默无响应
@@ -1175,10 +1179,15 @@ async function startCamera() {
   els.startLabel.textContent = "开启摄像头";
 }
 
+document.getElementById("share-btn").addEventListener("click", async () => {
+  const url = new URL(location.href); url.search = ""; url.hash = ""; if (dedicationText) url.searchParams.set("to", dedicationText.slice(0,200));
+  try { if (navigator.share) { await navigator.share({ title: "送你一棵圣诞树", url: url.href }); return; } } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url.href); showToast("专属链接已复制，发送给好友即可", 3000); } catch { window.prompt("复制链接发送给好友", url.href); }
+});
 els.startCamera.addEventListener("click", startCamera);
 els.startDemo.addEventListener("click", () => {
   enterExperience(false);
-  showToast("漫游模式 · 拖拽旋转，滚轮缩放，也可上传照片", 4200);
+  showToast("观赏模式 · 滑动旋转，双指或滚轮缩放", 4200);
 });
 
 els.cameraToggle.addEventListener("click", () => {
