@@ -3128,3 +3128,16 @@ textarea:focus {
   .top-actions { flex-wrap:wrap; justify-content:center; }
 }
 #experience.is-cinema .christmas-greeting { bottom:max(32px,env(safe-area-inset-bottom)); }
+
+/* V7: exact color family from treeColor(): ice blue, silver white, blush and rose gold. */
+.christmas-greeting { bottom: max(80px,calc(env(safe-area-inset-bottom) + 72px)); gap:clamp(10px,2vw,24px); color:#bfe6ff; }
+.christmas-greeting__word { font-size:clamp(30px,4.7vw,68px); color:#c6e8ff; text-shadow:0 0 8px rgba(143,216,255,.25),0 0 19px rgba(255,196,224,.13); }
+@supports ((-webkit-background-clip:text) or (background-clip:text)) {
+ .christmas-greeting__word { background:linear-gradient(100deg,#8fd8ff 0%,#d2edff 25%,#f6faff 48%,#ffc4e0 78%,#ffe0c0 100%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; text-shadow:none; filter:drop-shadow(0 0 5px rgba(143,216,255,.22)) drop-shadow(0 0 13px rgba(255,196,224,.16)); }
+}
+.christmas-greeting__star { color:#bfe6ff; text-shadow:0 0 9px rgba(143,216,255,.45); }
+.christmas-greeting__star:last-child { color:#ffc4e0; }
+.christmas-greeting__star:first-child::before { background:linear-gradient(90deg,transparent,rgba(143,216,255,.45)); }
+.christmas-greeting__star:last-child::after { background:linear-gradient(90deg,transparent,rgba(255,196,224,.45)); }
+@media (max-width:720px) { .christmas-greeting { bottom:max(77px,calc(env(safe-area-inset-bottom) + 68px)); } .christmas-greeting__word { font-size:clamp(25px,7vw,42px); } }
+#experience.is-cinema .christmas-greeting { bottom:max(26px,calc(env(safe-area-inset-bottom) + 12px)); }
