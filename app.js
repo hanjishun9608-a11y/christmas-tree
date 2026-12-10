@@ -428,8 +428,8 @@ function classifyHand(lm, handIdx) {
   //   这样即使手掌侧转/其余三指自然半弯，也能稳定识别，不再被误判为「旋掌」。
   //   带迟滞防抖：进入严格、保持宽松。
   const wasPoint = pointStates[handIdx];
-  const pointOk = indexBend > 145 && indexReach > 1.22 && idx > othersMax + 0.06;
-  const pointKeep = indexBend > 132 && indexReach > 1.14 && idx > othersMax + 0.02;
+  const pointOk = indexBend > 133 && idx > 0.56 && othersAvg < 0.43 && (indexReach > 1.10 || idx > othersMax + 0.15);
+  const pointKeep = indexBend > 120 && idx > 0.46 && othersAvg < 0.53 && (indexReach > 1.03 || idx > othersMax + 0.06);
   let point = wasPoint ? pointKeep : pointOk;
   if (pointOk) pointSince[handIdx] = tHand;
   else if (wasPoint && tHand - pointSince[handIdx] > HYST_HOLD_MS) point = false;
@@ -743,7 +743,7 @@ function updateHUD() {
     scale: ["双手 · 缩放", "双手张开并拉近或拉远，仅调整大小", 0.8],
     pinch: ["捏合 · 悬浮", "星光悬停散开，看着这棵树", 0.9],
     spin: ["旋掌 · 转动", "顺 / 逆时针转动手掌，让树旋转", 0.7],
-    point: ["指尖 · 回忆", "食指对准照片保持片刻，即可放大", 1],
+    point: ["指尖 · 放大照片", photos.length ? "对准树上的照片，保持食指伸直" : "先在右上角「回忆」上传照片", 1],
     ok: ["OK · 心愿", "星光四散，一句只给你的话", 1],
   }[gesture.mode] || ["等待手势", "", 0.2];
 
@@ -751,7 +751,7 @@ function updateHUD() {
   els.gestureSub.textContent = label[1];
   els.gestureMeter.style.transform = `scaleX(${clamp(label[2], 0.08, 1)})`;
 
-  const dockMode = gesture.mode === "pinch" ? "point" : gesture.mode;
+  const dockMode = gesture.mode;
   els.gestureDock.querySelectorAll(".gesture-item").forEach(item => {
     item.classList.toggle("is-active", item.dataset.gesture === dockMode);
   });
@@ -927,15 +927,18 @@ function closeViewer(silent = false) {
   root.classList.remove("viewer-open");
 }
 
-// Point at a projected photo for 700ms; latch until the gesture is released.
-let photoAim=null, aimSince=0, photoLatched=false, lastSoundMode="idle";
+// Photo selection: visible aim marker and dwell progress, with sticky target and release latch.
+let photoAim=null, aimSince=0, aimLastSeen=0, photoLatched=false, lastSoundMode="idle";
+const photoCursor=$("photo-aim-cursor");
 function nearestPhoto(x,y,radius){
  return getScreenPhotos().filter(p=>p.visible&&p.nx>=0&&p.nx<=1&&p.ny>=0&&p.ny<=1)
  .map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)})).filter(p=>p.d<=radius).sort((a,b)=>a.d-b.d)[0];
 }
 function clearPhotoAim(){
  if(photoAim!==null && (!viewerState.open||viewerState.id!==photoAim))highlightPhoto(photoAim,false);
- photoAim=null;aimSince=0;
+ photoAim=null;aimSince=0;aimLastSeen=0;
+ photoCursor.classList.remove("is-visible","is-target");
+ photoCursor.style.setProperty("--aim-progress","0deg");
 }
 function watchPhotoGesture(t){
  if(!gesture.handPresent||!gesture.point){
@@ -943,11 +946,25 @@ function watchPhotoGesture(t){
   if(viewerState.open&&gesture.mode==="fist")closeViewer();
   return;
  }
- if(photoLatched||viewerState.open||gesture.wishActive||root.classList.contains("panel-open"))return;
- const hit=nearestPhoto(gesture.pointX*innerWidth,gesture.pointY*innerHeight,Math.max(46,Math.min(innerWidth,innerHeight)*.10));
- if(!hit){clearPhotoAim();return;}
- if(photoAim!==hit.id){clearPhotoAim();photoAim=hit.id;aimSince=t;highlightPhoto(hit.id,true);return;}
- if(t-aimSince>=700){photoLatched=true;openViewer(photos.find(p=>p.id===hit.id));}
+ if(photoLatched||viewerState.open||gesture.wishActive||root.classList.contains("panel-open")){
+  photoCursor.classList.remove("is-visible");return;
+ }
+ const x=gesture.pointX*innerWidth,y=gesture.pointY*innerHeight;
+ photoCursor.style.left=x+"px";photoCursor.style.top=y+"px";
+ photoCursor.classList.add("is-visible");
+ const radius=Math.max(60,Math.min(innerWidth,innerHeight)*.15);
+ const sticky=photoAim===null?null:getScreenPhotos().find(p=>p.id===photoAim&&p.visible&&Math.hypot(p.x-x,p.y-y)<radius*1.35);
+ const hit=sticky||nearestPhoto(x,y,radius);
+ if(!hit){
+  if(photoAim!==null&&t-aimLastSeen>150){clearPhotoAim();photoCursor.classList.add("is-visible");}
+  return;
+ }
+ if(photoAim!==hit.id){clearPhotoAim();photoAim=hit.id;aimSince=t;highlightPhoto(hit.id,true);}
+ aimLastSeen=t;
+ photoCursor.classList.add("is-visible","is-target");
+ const progress=clamp((t-aimSince)/550);
+ photoCursor.style.setProperty("--aim-progress",progress*360+"deg");
+ if(progress>=1){photoLatched=true;photoCursor.classList.remove("is-visible");openViewer(photos.find(p=>p.id===hit.id));}
 }
 const photoCanvas=$("scene-canvas");let tapStart=null;
 photoCanvas.addEventListener("pointerdown",e=>{tapStart={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};});
