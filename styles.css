@@ -3221,3 +3221,22 @@ textarea:focus {
   #experience.is-cinema .christmas-greeting { bottom:54px; }
   .christmas-greeting__word { font-size:clamp(24px,4vw,36px); }
 }
+
+/* V12: greeting tracks the base projection; compact ribbon-wrapped wish gift. */
+#experience .christmas-greeting { top:var(--tree-greeting-top,74%); bottom:auto; transition:opacity .35s ease; }
+.christmas-greeting__word { padding-top:0; padding-bottom:.20em; }
+#dedication,.dedication-editor__preview .dedication {
+  border-radius:9px; padding-top:19px;
+  background:linear-gradient(90deg,transparent 11%,rgba(143,216,255,.09) 11%,rgba(143,216,255,.09) 17%,transparent 17%),linear-gradient(145deg,rgba(100,163,209,.14),rgba(14,27,42,.35) 56%,rgba(255,196,224,.10));
+  box-shadow:0 6px 26px rgba(0,0,0,.18),inset 0 0 18px rgba(143,216,255,.045);
+}
+.dedication__gift-bow { position:absolute; width:72px; height:38px; left:50%; top:-26px; transform:translateX(-50%); pointer-events:none; overflow:visible; filter:drop-shadow(0 0 7px rgba(143,216,255,.18)); }
+#dedication .dedication__corner--tl { border-color:rgba(143,216,255,.38); }
+#dedication .dedication__corner--br { border-color:rgba(255,196,224,.42); }
+#dedication .dedication__line i { color:#ffc4e0; }
+#dedication .dedication__edit { background:#122337; }
+.dedication-editor__preview .dedication { margin-top:28px; }
+@media (max-width:720px) {
+  #dedication {padding-top:14px;}
+  .dedication__gift-bow {width:52px;height:29px;top:-20px;}
+}
