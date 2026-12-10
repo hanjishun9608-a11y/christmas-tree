@@ -3150,3 +3150,42 @@ textarea:focus {
 .photo-aim-cursor::after { width:1px; height:13px; }
 .photo-aim-cursor.is-target { border:4px solid transparent; background:conic-gradient(#ffc4e0 var(--aim-progress),rgba(191,230,255,.12) 0) border-box; -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px)); mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px)); }
 @media (max-width:720px) { .gesture-dock { max-width:540px; } .gesture-item { padding-inline:1px; } .gesture-item__copy b { font-size:clamp(8px,2.4vw,10px); white-space:nowrap; letter-spacing:0; } }
+
+/* V9: compact frosted wish tag, matching the ice-blue and blush tree. */
+#dedication,.dedication-editor__preview .dedication {
+  width:max-content; max-width:min(22vw,230px); min-width:118px;
+  padding:15px 20px 14px; border:1px solid rgba(181,222,255,.26); border-radius:17px 5px 17px 5px;
+  background:linear-gradient(145deg,rgba(143,216,255,.085),rgba(14,27,42,.30) 56%,rgba(255,196,224,.055));
+  box-shadow:0 6px 26px rgba(0,0,0,.18),inset 0 0 18px rgba(143,216,255,.035);
+  backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); text-align:center;
+}
+#dedication { left:max(24px,env(safe-area-inset-left)); top:43%; }
+#dedication .dedication__corner { width:10px;height:10px;border-color:rgba(191,230,255,.4); }
+#dedication .dedication__corner--br {border-color:rgba(255,196,224,.38);}
+#dedication .dedication__label,.dedication-editor__preview .dedication__label { color:#bfe6ff; font-family:var(--serif-en); font-size:10px; font-style:italic; letter-spacing:.13em; }
+#dedication .dedication__row,.dedication-editor__preview .dedication__row { justify-content:center; align-items:baseline; gap:0 4px; margin-top:7px; }
+#dedication .dedication__to,.dedication-editor__preview .dedication__to {font-size:14px;color:#c5ddeb;}
+#dedication .dedication__colon,.dedication-editor__preview .dedication__colon {font-size:14px;color:#bfe6ff;margin-left:-4px;}
+#dedication .dedication__name,.dedication-editor__preview .dedication__name { color:#e7f2ff; background:linear-gradient(105deg,#8fd8ff,#f6faff 52%,#ffc4e0); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; text-shadow:0 0 12px rgba(143,216,255,.13); line-height:1.45; }
+#dedication .dedication__name { max-height:5.8em; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+#dedication .dedication__line,.dedication-editor__preview .dedication__line {justify-content:center;gap:7px;margin:6px 0;}
+#dedication .dedication__line span,.dedication-editor__preview .dedication__line span {width:23px;background:linear-gradient(90deg,rgba(143,216,255,.4),transparent);}
+#dedication .dedication__line span:last-child,.dedication-editor__preview .dedication__line span:last-child {background:linear-gradient(90deg,rgba(255,196,224,.4),transparent);}
+#dedication .dedication__line i,.dedication-editor__preview .dedication__line i {color:#e4ecff; font-size:8px;}
+#dedication .dedication__foot,.dedication-editor__preview .dedication__foot {font-size:8px;letter-spacing:.13em;color:#a6bad0;text-transform:none;}
+#dedication .dedication__edit {top:-8px;right:-8px;width:25px;height:25px;border-color:rgba(191,230,255,.24);background:rgba(12,26,40,.8);color:#c6e8ff;opacity:.72;}
+#dedication .dedication__edit:hover,#dedication .dedication__edit:focus-visible {opacity:1;color:#f6faff;border-color:#bfe6ff;}
+.dedication-editor__preview .dedication {max-width:100%;margin-inline:auto;}
+.dedication-editor__card {border-color:rgba(143,216,255,.23);background:linear-gradient(155deg,#102334,#07111d 65%,#171526);}
+.dedication-editor textarea {border-color:rgba(143,216,255,.22);background:rgba(3,10,16,.55);}
+.dedication-editor textarea:focus {border-color:#8fd8ff;box-shadow:0 0 0 3px rgba(143,216,255,.08);}
+.dedication-editor__preview-label,.dedication-editor__meta span:last-child {color:#bfe6ff;}
+.dedication-editor__foot .text-action {border-color:rgba(143,216,255,.38);background:rgba(143,216,255,.08);color:#d9efff;}
+@media (max-width:720px) {
+ #dedication {left:max(12px,env(safe-area-inset-left));top:29%;max-width: min(38vw,155px);min-width:94px;padding:10px 12px 9px;border-radius:12px 4px 12px 4px;}
+ #dedication .dedication__label {font-size:8px;letter-spacing:.08em;}
+ #dedication .dedication__foot {font-size:7px;letter-spacing:.05em;}
+ #dedication .dedication__to,#dedication .dedication__colon {font-size:12px;}
+ #dedication .dedication__edit {width:26px;height:26px;opacity:1;}
+}
+#experience.is-cinema #dedication .dedication__edit {opacity:0;pointer-events:none;}
