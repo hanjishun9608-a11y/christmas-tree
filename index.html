@@ -9,7 +9,7 @@
 <meta property="og:title" content="送你一棵圣诞树">
 <meta property="og:description" content="愿这一树星光，落进你的掌心。">
 <meta property="og:image" content="https://hanjishun9608-a11y.github.io/christmas-tree/preview.png">
-<link rel="stylesheet" href="./styles.css?v=7">
+<link rel="stylesheet" href="./styles.css?v=8">
 
 <!-- Three.js 模块映射：全部指向本地 vendor，彻底摆脱 CDN，离线可用 -->
 <script type="importmap">
@@ -30,6 +30,7 @@
   <!-- ============ 3D 场景 / 特效层 ============ -->
   <canvas id="scene-canvas"></canvas>
   <canvas id="trail-canvas"></canvas>
+  <div id="photo-aim-cursor" class="photo-aim-cursor" aria-hidden="true"></div>
   <div class="christmas-greeting" aria-label="Merry Christmas"><span class="christmas-greeting__star">✦</span><span class="christmas-greeting__word">Merry <em>Christmas</em></span><span class="christmas-greeting__star">✦</span></div>
   <div class="grain"></div>
   <div class="vignette"></div>
@@ -138,7 +139,7 @@
           <path d="M9 17V8a2 2 0 014 0v7M13 15V6a2 2 0 014 0v9M17 15V7.5a2 2 0 014 0V16M21 14.5a2 2 0 014 0v5c0 5-3.5 7.5-8.5 7.5h-2C10 27 7 24.5 7 19.5V16l-2-1.5a2 2 0 012.6-3L9 13"/>
         </svg>
       </span>
-      <span class="gesture-item__copy"><b>张开散开</b><small>缩放 · 扩散</small></span>
+      <span class="gesture-item__copy"><b>张开散开</b><small>粒子扩散</small></span>
     </div>
     <div class="gesture-item" data-gesture="spin">
       <span class="gesture-item__icon">
@@ -148,6 +149,10 @@
         </svg>
       </span>
       <span class="gesture-item__copy"><b>旋掌转动</b><small>顺逆时针转树</small></span>
+    </div>
+    <div class="gesture-item" data-gesture="point">
+      <span class="gesture-item__icon"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V6a2 2 0 0 1 4 0v9l2-1a2 2 0 0 1 3 2 2 2 0 0 1 4 1v5c0 4-3 7-7 7h-3c-3 0-5-2-6-4l-3-6a2 2 0 0 1 3-2l3 2"/><path d="M22 4h6v6M28 4l-5 5"/></svg></span>
+      <span class="gesture-item__copy"><b>指尖放大</b><small>食指对准照片停留</small></span>
     </div>
     <div class="gesture-item" data-gesture="ok">
       <span class="gesture-item__icon">
@@ -311,6 +316,7 @@
       <div class="welcome-card__item"><b>🖐️ 张开</b><span>散开 · 缩放</span></div>
       <div class="welcome-card__item"><b>🔄 旋掌</b><span>转动圣诞树</span></div>
       <div class="welcome-card__item"><b>👌 OK</b><span>心愿文案</span></div>
+      <div class="welcome-card__item"><b>☝ 食指</b><span>对准照片放大</span></div>
     </div>
     <div class="welcome-card__tip">
       <span class="welcome-card__tip-icon">◉</span>
@@ -381,6 +387,6 @@
 
 </main>
 
-<script type="module" src="./app.js?v=7"></script>
+<script type="module" src="./app.js?v=8"></script>
 </body>
 </html>
