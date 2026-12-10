@@ -599,7 +599,7 @@ function animate() {
   if (gesture.handPresent) {
     if (gesture.mode === "fist") { mappedSpread = 0; mappedScale = 1; }
     else if (gesture.mode === "open" || gesture.mode === "pinch") mappedSpread = 1;
-    else if (gesture.mode === "spin") mappedSpread = 0;
+    // Rotation changes orientation only; never overrides the last spread command.
     else if (gesture.mode === "scale") mappedScale = clamp(gesture.scale, 0.55, 1.75);
   }
   const target = gesture.mode === "ok" || gesture.wishActive ? 1 : mappedSpread;
