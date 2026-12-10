@@ -308,6 +308,52 @@ function buildGroundRings() {
   treeRoot.add(ringGroup);
 }
 
+// V7: restrained festive props around the base, independent of tree gestures.
+let festiveProps;
+function buildFestiveProps() {
+  festiveProps = new THREE.Group();
+  scene.add(festiveProps);
+  const colors = [0x568fba,0xb5e0ff,0xd7a5c4,0x829bbd];
+  const ribbon = new THREE.MeshBasicMaterial({color:0xe8c5da, transparent:true, opacity:.72});
+  const edgeMat = new THREE.LineBasicMaterial({color:0xd9efff,transparent:true,opacity:.32});
+  function gift(x,z,w,h,color,turn) {
+    const g=new THREE.Group();
+    g.position.set(x,TREE_BOTTOM-.10,z);g.rotation.y=turn;
+    const geo=new THREE.BoxGeometry(w,h,w*.82);
+    const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.38});
+    const box=new THREE.Mesh(geo,mat);box.position.y=h/2;g.add(box);
+    const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeMat);edges.position.copy(box.position);g.add(edges);
+    const lid=new THREE.Mesh(new THREE.BoxGeometry(w*1.07,h*.13,w*.88),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.58}));lid.position.y=h;g.add(lid);
+    for(const dims of [[w*.12,h+.04,w*.83],[w+.03,h+.04,w*.10]]) {
+      const strip=new THREE.Mesh(new THREE.BoxGeometry(...dims),ribbon);strip.position.y=h*.5+.03;g.add(strip);
+    }
+    for(const side of [-1,1]) {
+      const bow=new THREE.Mesh(new THREE.TorusGeometry(w*.14,w*.021,6,24),ribbon);
+      bow.position.set(side*w*.13,h+w*.13,0);bow.scale.set(1.2,.72,1);bow.rotation.z=side*-.38;g.add(bow);
+    }
+    festiveProps.add(g);
+  }
+  gift(-4.65,1.05,1.05,.82,colors[0],.22);
+  gift(-3.65,1.65,.67,.53,colors[2],-.2);
+  gift(4.5,.9,1.04,1.04,colors[2],-.24);
+  gift(3.55,1.75,.7,.52,colors[1],.2);
+  // Fine, icy six-point snowflakes, placed outside the main tree silhouette.
+  const flakes=[[-5.5,2.4,-1.7,.45],[5.3,1.2,-1.9,.55],[-6.0,-.8,-1.5,.37],[5.7,3.8,-2,.34],[-4.7,4.2,-2.5,.28],[6,-2.5,-1.2,.3]];
+  const flakeMat=new THREE.LineBasicMaterial({color:0xbfe6ff,transparent:true,opacity:.42});
+  for(const [x,y,z,s] of flakes){
+    const pts=[];
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3,dx=Math.cos(a),dy=Math.sin(a);
+      pts.push(0,0,0,dx*s,dy*s,0);
+      for(const sign of [-1,1]){
+        const b=a+Math.PI+sign*Math.PI/4;
+        pts.push(dx*s*.67,dy*s*.67,0,dx*s*.67+Math.cos(b)*s*.28,dy*s*.67+Math.sin(b)*s*.28,0);
+      }
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));
+    const flake=new THREE.LineSegments(geo,flakeMat);flake.position.set(x,y,z);festiveProps.add(flake);
+  }
+}
 /** 树顶发光心形（替代实心灯泡） */
 function buildTopHeart() {
   heartGroup = new THREE.Group();
@@ -533,6 +579,7 @@ function animate() {
   spinCur += (spinTarget - spinCur) * (1 - Math.exp(-dt * 12));
   treeRoot.rotation.y += dt * (gesture.handPresent ? spinCur : 0.06 + spinCur);
   treeRoot.position.y = Math.sin(time * 0.7) * 0.1;
+  if (festiveProps) festiveProps.visible = !gesture.wishActive;
 
   // 更新 shader uniform（位置插值全在 GPU）
   treeUniforms.uSpread.value = spreadCur;
@@ -577,7 +624,7 @@ export function bootScene() {
   scene.fog = new THREE.FogExp2(0x030a10, 0.006);
 
   camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
-  camera.position.set(0, 1.2, window.innerWidth / window.innerHeight < 0.75 ? 26 : 19);
+  camera.position.set(0, 0.25, window.innerWidth / window.innerHeight < 0.75 ? 29 : 23);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -586,7 +633,7 @@ export function bootScene() {
   controls.minDistance = 8;
   controls.maxDistance = 34;
   controls.maxPolarAngle = Math.PI * 0.88;
-  controls.target.set(0, 0.4, 0);
+  controls.target.set(0, -0.75, 0);
 
   clock = new THREE.Clock();
 
@@ -597,6 +644,7 @@ export function bootScene() {
   buildTreeParticles();
   buildGroundRings();
   buildTopHeart();
+  buildFestiveProps();
 
   // 照片由 app.js 在启动时从 /api/photos 自动加载，这里不再塞默认示例图。
   // 若调用方已提前 addPhoto（如 localStorage 恢复），则正常创建其 3D 对象。
